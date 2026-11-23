@@ -143,6 +143,15 @@ export function stopSpeaking(): void {
   if (synth.speaking || synth.pending) synth.cancel()
 }
 
+/** iPhone and iPad use the voice chosen in Settings when `voice` is left unset. */
+export function usesDeviceVoiceSettings(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent || ''
+  if (/iPhone|iPad|iPod/i.test(ua)) return true
+  const platform = navigator.platform || ''
+  return platform === 'MacIntel' && navigator.maxTouchPoints > 1
+}
+
 function speakNow(
   word: string,
   lang: string,
@@ -153,11 +162,14 @@ function speakNow(
   const utterance = new SpeechSynthesisUtterance(word)
   utterance.lang = lang
   utterance.rate = 0.92
-  const voice = pickDeviceVoice(voices, lang)
-  if (voice) {
-    console.log('🗣️ Voice loaded:', voice.name, 'Local:', voice.localService)
-    utterance.voice = voice
-    utterance.lang = voice.lang || lang
+  // Pinning a voice on iOS replaces the Spoken Content voice from Settings.
+  if (!usesDeviceVoiceSettings()) {
+    const voice = pickDeviceVoice(voices, lang)
+    if (voice) {
+      console.log('🗣️ Voice loaded:', voice.name, 'Local:', voice.localService)
+      utterance.voice = voice
+      utterance.lang = voice.lang || lang
+    }
   }
   utterance.onend = () => options?.onEnd?.()
   utterance.onerror = () => options?.onError?.('Could not play that word.')
@@ -177,6 +189,13 @@ export function speakWord(
   const synth = window.speechSynthesis
   const restarting = synth.speaking || synth.pending
   if (restarting) synth.cancel()
+
+  // iOS only honors speech started in the tap, and an empty voice list is normal.
+  // Setting `lang` alone lets the system pick the voice from Settings.
+  if (usesDeviceVoiceSettings()) {
+    speakNow(word, lang, [], options)
+    return
+  }
 
   const play = (voices: SpeechSynthesisVoice[]) => {
     const start = () => speakNow(word, lang, voices.length > 0 ? voices : snapshotVoices(), options)

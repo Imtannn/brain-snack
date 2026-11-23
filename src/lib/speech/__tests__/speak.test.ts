@@ -5,6 +5,7 @@ import {
   pickDeviceVoice,
   resetSpeechEngineForTests,
   sanitizeSpeechText,
+  speakWord,
 } from '../speak'
 import { isSpeechLang, readSpeechLang, SPEECH_LANGS, writeSpeechLang } from '../speechLang'
 
@@ -92,6 +93,46 @@ describe('speech voices', () => {
     const loaded = await pending
     expect(hasPremiumVoices(loaded)).toBe(true)
     expect(pickDeviceVoice(loaded, 'fr-FR')?.name).toBe('Google français')
+  })
+
+  it('speaks on iPhone during the tap and leaves the Settings voice in place', () => {
+    const spoken: SpeechSynthesisUtterance[] = []
+    class Utterance {
+      text: string
+      lang = ''
+      rate = 1
+      voice: SpeechSynthesisVoice | null = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      getVoices: () => [
+        { name: 'Thomas', lang: 'fr-FR', localService: true, voiceURI: 'com.apple.voice.compact.fr-FR.Thomas' },
+      ],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {},
+      speak: (utterance: SpeechSynthesisUtterance) => {
+        spoken.push(utterance)
+      },
+      set onvoiceschanged(_fn: (() => void) | null) {},
+    })
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
+
+    speakWord('bonjour', { lang: 'fr-FR' })
+
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]?.lang).toBe('fr-FR')
+    expect(spoken[0]?.voice).toBeNull()
   })
 
   it('remembers the header language and defaults to English', () => {
