@@ -214,9 +214,10 @@ function WordReview({
         Words you crunched
       </h2>
       <ul className="vocab-review__list">
-        {questions.map((question, index) => {
-          const answer = answers.find((item) => item.questionId === question.id) ?? answers[index]
-          const missed = answer ? !answer.correct : false
+        {questions.flatMap((question) => {
+          const answer = answers.find((item) => item.questionId === question.id)
+          if (!answer) return []
+          const missed = !answer.correct
           return (
             <li key={question.id}>
               <button

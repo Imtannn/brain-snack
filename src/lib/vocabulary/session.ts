@@ -1,3 +1,4 @@
+import { MISTAKE_LIMIT } from './constants'
 import type { AnswerRecord, QuizPhase, QuizQuestion, QuizSessionState, RevealReason } from './types'
 
 export function remainingMs(startedAtPerf: number, limitMs: number, nowPerf: number): number {
@@ -37,12 +38,18 @@ export function expireQuestion(session: QuizSessionState, nowPerf: number): Quiz
   return reveal(session, 'timeout', null, nowPerf)
 }
 
+export function mistakeCount(answers: readonly AnswerRecord[]): number {
+  return answers.filter((answer) => !answer.correct).length
+}
+
 export function advance(
   session: QuizSessionState,
   nowPerf: number,
 ): { session: QuizSessionState; finished: boolean } {
   if (session.phase !== 'revealed') return { session, finished: false }
-  if (session.index >= session.questions.length - 1) return { session, finished: true }
+  if (session.index >= session.questions.length - 1 || mistakeCount(session.answers) >= MISTAKE_LIMIT) {
+    return { session, finished: true }
+  }
   return {
     finished: false,
     session: {

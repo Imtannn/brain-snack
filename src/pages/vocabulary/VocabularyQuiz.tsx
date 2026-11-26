@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { perfNow } from '../../lib/core/clock'
-import { AUTO_FORWARD_MS, CHOICE_KEYS, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
-import { advance, expireQuestion, remainingMs, selectChoice, startSession } from '../../lib/vocabulary/session'
+import { AUTO_FORWARD_MS, CHOICE_KEYS, MISTAKE_LIMIT, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
+import { advance, expireQuestion, mistakeCount, remainingMs, selectChoice, startSession } from '../../lib/vocabulary/session'
 import type { AnswerRecord, QuizQuestion, QuizSessionState, RevealReason } from '../../lib/vocabulary/types'
 import { Button, type ButtonVariant, ProgressBar, Stack, Surface } from '@shared/ui'
 import { HearButton } from './HearButton'
@@ -90,6 +90,9 @@ export function VocabularyQuiz({
 
   if (!question) return null
 
+  const mistakes = mistakeCount(session.answers)
+  const sessionOver = mistakes >= MISTAKE_LIMIT || session.index === session.questions.length - 1
+
   function choose(choiceId: string) {
     setSession((current) => selectChoice(current, choiceId, perfNow()))
   }
@@ -104,6 +107,7 @@ export function VocabularyQuiz({
         timedOut={session.revealReason === 'timeout'}
         index={session.index}
         total={session.questions.length}
+        mistakes={mistakes}
         onExpire={expire}
       />
 
@@ -156,7 +160,7 @@ export function VocabularyQuiz({
       {session.phase === 'revealed' ? (
         <Stack gap="2">
           <Button onClick={goNext} size="lg" className="btn-pop">
-            {session.index === session.questions.length - 1 ? 'See results' : 'Next question'}
+            {sessionOver ? 'See results' : 'Next question'}
           </Button>
           {forwardLeft != null ? (
             <p className="ds-subtitle vocab-auto-note">Next bite in {forwardLeft}s</p>
@@ -179,6 +183,7 @@ function QuizTimer({
   timedOut,
   index,
   total,
+  mistakes,
   onExpire,
 }: {
   active: boolean
@@ -188,6 +193,7 @@ function QuizTimer({
   timedOut: boolean
   index: number
   total: number
+  mistakes: number
   onExpire: (now: number) => void
 }) {
   const [now, setNow] = useState(startedAtPerf)
@@ -219,6 +225,7 @@ function QuizTimer({
         <p className="ds-eyebrow">
           Bite {index + 1} of {total}
         </p>
+        <ChanceBrains mistakes={mistakes} />
         <p className={countClass}>
           <span>⏳</span>
           <span>{secondsLeft}s</span>
@@ -231,6 +238,19 @@ function QuizTimer({
         fillClassName={low || timedOut ? 'vocab-timer__fill is-low' : 'vocab-timer__fill'}
         aria-label="Time remaining"
       />
+    </div>
+  )
+}
+
+function ChanceBrains({ mistakes }: { mistakes: number }) {
+  const left = Math.max(0, MISTAKE_LIMIT - mistakes)
+  return (
+    <div className="vocab-chances" role="img" aria-label={`${left} of ${MISTAKE_LIMIT} chances left`}>
+      {Array.from({ length: MISTAKE_LIMIT }, (_, index) => (
+        <span key={index} className={index < left ? 'vocab-chance' : 'vocab-chance is-spent'} aria-hidden="true">
+          🧠
+        </span>
+      ))}
     </div>
   )
 }

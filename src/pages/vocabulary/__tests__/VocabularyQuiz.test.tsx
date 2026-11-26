@@ -103,6 +103,32 @@ describe('VocabularyQuiz', () => {
     expect(screen.getByText('pragmatic')).toBeTruthy()
   })
 
+  it('ends the session when the third brain is spent', () => {
+    const onFinish = vi.fn()
+    const bank = [0, 1, 2, 3].map((index) => ({
+      ...questions[0]!,
+      id: `life-${index}`,
+      prompt: `word-${index}`,
+      choices: [
+        { id: `no-${index}`, label: 'nope', correct: false },
+        { id: `yes-${index}`, label: 'yep', correct: true },
+      ],
+    }))
+    render(<VocabularyQuiz questions={bank} seconds={30} lang="en-US" onFinish={onFinish} />)
+    expect(screen.getByRole('img', { name: '3 of 3 chances left' })).toBeTruthy()
+
+    for (let miss = 0; miss < 3; miss += 1) {
+      fireEvent.click(screen.getByRole('button', { name: /nope/ }))
+      expect(screen.getByRole('img', { name: `${2 - miss} of 3 chances left` })).toBeTruthy()
+      if (miss < 2) fireEvent.click(screen.getByRole('button', { name: 'Next question' }))
+    }
+
+    expect(screen.getByRole('button', { name: 'See results' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'See results' }))
+    expect(onFinish).toHaveBeenCalledOnce()
+    expect(onFinish.mock.calls[0]?.[0]).toHaveLength(3)
+  })
+
   it('shows the explanation when the timer reaches zero', () => {
     vi.useFakeTimers()
     render(<VocabularyQuiz questions={questions} seconds={3} lang="en-US" onFinish={() => {}} />)

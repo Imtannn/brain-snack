@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, expireQuestion, remainingMs, selectChoice, startSession } from '../session'
+import { advance, expireQuestion, mistakeCount, remainingMs, selectChoice, startSession } from '../session'
 import type { QuizQuestion } from '../types'
 
 const questions: QuizQuestion[] = [
@@ -65,6 +65,29 @@ describe('quiz session', () => {
     expect(remainingMs(0, 15000, 16000)).toBe(0)
     expect(remainingMs(200, 10000, 100)).toBe(10000)
     expect(expireQuestion(expired, 16000)).toBe(expired)
+  })
+
+  it('ends the session after three mistakes, before the list runs out', () => {
+    const bank = ['one', 'two', 'three', 'four'].map((prompt, index) => ({
+      ...questions[0]!,
+      id: `m${index}`,
+      prompt,
+      choices: [
+        { id: `ok-${index}`, label: 'right', correct: true },
+        { id: `no-${index}`, label: 'wrong', correct: false },
+      ],
+    }))
+    let session = startSession(bank, 10000, 0)
+    for (let index = 0; index < 2; index += 1) {
+      const revealed = selectChoice(session, `no-${index}`, index + 1)
+      const step = advance(revealed, index + 2)
+      expect(step.finished).toBe(false)
+      session = step.session
+    }
+    const third = selectChoice(session, 'no-2', 10)
+    expect(mistakeCount(third.answers)).toBe(3)
+    expect(advance(third, 11).finished).toBe(true)
+    expect(third.index).toBe(2)
   })
 
   it('advances to the next question and finishes after the last one', () => {
