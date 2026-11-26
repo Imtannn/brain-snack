@@ -87,6 +87,22 @@ describe('VocabularyQuiz', () => {
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
+  it('moves to the next bite 5 seconds after an answer when auto forward is on', () => {
+    vi.useFakeTimers()
+    render(<VocabularyQuiz questions={questions} seconds={30} lang="en-US" autoForward onFinish={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /sensible and realistic/i }))
+    expect(screen.getByText('Not quite')).toBeTruthy()
+    expect(screen.getByText('ephemeral')).toBeTruthy()
+    act(() => {
+      vi.advanceTimersByTime(4999)
+    })
+    expect(screen.queryByText('pragmatic')).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(screen.getByText('pragmatic')).toBeTruthy()
+  })
+
   it('shows the explanation when the timer reaches zero', () => {
     vi.useFakeTimers()
     render(<VocabularyQuiz questions={questions} seconds={3} lang="en-US" onFinish={() => {}} />)

@@ -1,12 +1,14 @@
-import { useRef } from 'react'
-import { Button, TextField } from '@shared/ui'
+import { useRef, useState } from 'react'
+import { Button, Switch, TextField } from '@shared/ui'
 import { useAuth } from '../../lib/auth/AuthProvider'
 import { useGeminiKey } from '../../lib/auth/GeminiKeyProvider'
 import { modelNotice } from '../../lib/gemini/client'
-import type { QuizQuestion } from '../../lib/vocabulary/types'
+import type { AnswerRecord, QuizQuestion } from '../../lib/vocabulary/types'
 import { snackTitle } from '../../lib/snacks/snackRecord'
 import type { SavedSnack } from '../../lib/snacks/snackRecord'
+import { speakWord } from '../../lib/speech/speak'
 import { useSpeechLang } from '../../lib/speech/SpeechLangProvider'
+import { readAutoForward, writeAutoForward } from '../../lib/vocabulary/autoForward'
 import { VocabChrome } from './VocabChrome'
 import { VocabularyInput } from './VocabularyInput'
 import { VocabularyQuiz } from './VocabularyQuiz'
@@ -47,6 +49,11 @@ export function VocabularyPage({
   readyRef.current = () => save.setSaveError('')
 
   const { phase } = quiz
+  const [autoForward, setAutoForwardState] = useState(readAutoForward)
+  function setAutoForward(on: boolean) {
+    setAutoForwardState(on)
+    writeAutoForward(on)
+  }
   const banner =
     user && !geminiKey ? 'Add a Brainy key in Settings to unlock Smart Answers and the tutor.' : ''
 
@@ -102,9 +109,20 @@ export function VocabularyPage({
             eyebrow="Quick Drill"
             title="Brain Snack"
             actions={
-              <Button variant="quiet" onClick={() => quiz.setPhase({ kind: 'input' })}>
-                Edit bites
-              </Button>
+              <div className="vocab-quiz-tools">
+                <div className="vocab-auto">
+                  <span>Auto</span>
+                  <Switch
+                    size="sm"
+                    checked={autoForward}
+                    onChange={setAutoForward}
+                    label="Auto forward. The next bite starts 5 seconds after an answer."
+                  />
+                </div>
+                <Button variant="quiet" onClick={() => quiz.setPhase({ kind: 'input' })}>
+                  Edit bites
+                </Button>
+              </div>
             }
           />
           <VocabularyQuiz
@@ -112,6 +130,7 @@ export function VocabularyPage({
             questions={phase.questions}
             seconds={phase.seconds}
             lang={lang}
+            autoForward={autoForward}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}
             onFinish={(answers) => {
@@ -144,6 +163,9 @@ export function VocabularyPage({
             }
           />
           <Finished
+            questions={phase.questions}
+            answers={phase.answers}
+            speechLang={lang}
             correct={phase.answers.filter((answer) => answer.correct).length}
             total={phase.answers.length}
             onAgain={quiz.startQuiz}
@@ -165,7 +187,68 @@ export function VocabularyPage({
   )
 }
 
+function WordReview({
+  questions,
+  answers,
+  speechLang,
+}: {
+  questions: readonly QuizQuestion[]
+  answers: readonly AnswerRecord[]
+  speechLang: string
+}) {
+  const [hearError, setHearError] = useState('')
+  if (questions.length === 0) return null
+
+  function hear(text: string) {
+    try {
+      speakWord(text, { lang: speechLang })
+      setHearError('')
+    } catch (err) {
+      setHearError(err instanceof Error ? err.message : 'Could not play that word.')
+    }
+  }
+
+  return (
+    <section className="vocab-review" aria-labelledby="vocab-review-title">
+      <h2 id="vocab-review-title" className="ds-eyebrow">
+        Words you crunched
+      </h2>
+      <ul className="vocab-review__list">
+        {questions.map((question, index) => {
+          const answer = answers.find((item) => item.questionId === question.id) ?? answers[index]
+          const missed = answer ? !answer.correct : false
+          return (
+            <li key={question.id}>
+              <button
+                type="button"
+                className="vocab-review__item"
+                aria-label={`${question.prompt}. Hear word`}
+                onClick={() => hear(question.prompt)}
+              >
+                <span className="vocab-review__word">{question.prompt}</span>
+                <span className="vocab-review__meaning">{question.correctLabel}</span>
+                <span className={missed ? 'vocab-review__mark is-missed' : 'vocab-review__mark'}>
+                  {missed ? 'Missed' : 'Got it'}
+                  <span className="vocab-review__hear">Hear</span>
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {hearError ? (
+        <p className="vocab-auth-error" role="alert">
+          {hearError}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
 function Finished({
+  questions,
+  answers,
+  speechLang,
   correct,
   total,
   onAgain,
@@ -178,6 +261,9 @@ function Finished({
   saveError,
   onSave,
 }: {
+  questions: readonly QuizQuestion[]
+  answers: readonly AnswerRecord[]
+  speechLang: string
   correct: number
   total: number
   onAgain: () => void
@@ -204,6 +290,7 @@ function Finished({
       <p className="ds-subtitle">
         {correct} of {total} correct.
       </p>
+      <WordReview questions={questions} answers={answers} speechLang={speechLang} />
       {saved ? (
         <p className="vocab-save-toast" role="status">
           Snack saved. It’s waiting in Your Snack Vault.

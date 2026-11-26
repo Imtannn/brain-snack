@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { perfNow } from '../../lib/core/clock'
-import { CHOICE_KEYS, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
+import { AUTO_FORWARD_MS, CHOICE_KEYS, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
 import { advance, expireQuestion, remainingMs, selectChoice, startSession } from '../../lib/vocabulary/session'
 import type { AnswerRecord, QuizQuestion, QuizSessionState, RevealReason } from '../../lib/vocabulary/types'
 import { Button, type ButtonVariant, ProgressBar, Stack, Surface } from '@shared/ui'
@@ -15,6 +15,7 @@ export function VocabularyQuiz({
   tutor = null,
   modelNotice = '',
   lang,
+  autoForward = false,
 }: {
   questions: readonly QuizQuestion[]
   seconds: number
@@ -22,6 +23,7 @@ export function VocabularyQuiz({
   tutor?: { apiKey: string } | null
   modelNotice?: string
   lang: string
+  autoForward?: boolean
 }) {
   const [session, setSession] = useState<QuizSessionState>(() =>
     startSession(questions, seconds * 1000, perfNow()),
@@ -51,6 +53,25 @@ export function VocabularyQuiz({
     if (step.finished) onFinish(step.session.answers)
     else setSession(step.session)
   }, [onFinish, session])
+  const goNextRef = useRef(goNext)
+  goNextRef.current = goNext
+  const [forwardLeft, setForwardLeft] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!autoForward || session.phase !== 'revealed') {
+      setForwardLeft(null)
+      return
+    }
+    const started = perfNow()
+    const leftNow = () => Math.max(0, Math.ceil((AUTO_FORWARD_MS - (perfNow() - started)) / 1000))
+    setForwardLeft(leftNow())
+    const tick = window.setInterval(() => setForwardLeft(leftNow()), 200)
+    const advanceTimer = window.setTimeout(() => goNextRef.current(), AUTO_FORWARD_MS)
+    return () => {
+      window.clearInterval(tick)
+      window.clearTimeout(advanceTimer)
+    }
+  }, [autoForward, session.index, session.phase])
 
   useEffect(() => {
     if (answering || !question) return
@@ -133,9 +154,14 @@ export function VocabularyQuiz({
       ) : null}
 
       {session.phase === 'revealed' ? (
-        <Button onClick={goNext} size="lg" className="btn-pop">
-          {session.index === session.questions.length - 1 ? 'See results' : 'Next question'}
-        </Button>
+        <Stack gap="2">
+          <Button onClick={goNext} size="lg" className="btn-pop">
+            {session.index === session.questions.length - 1 ? 'See results' : 'Next question'}
+          </Button>
+          {forwardLeft != null ? (
+            <p className="ds-subtitle vocab-auto-note">Next bite in {forwardLeft}s</p>
+          ) : null}
+        </Stack>
       ) : (
         <p className="ds-subtitle" style={{ textAlign: 'center' }}>
           Keys 1 to {question.choices.length} answer. The clock stops when you choose, or when it hits zero.
