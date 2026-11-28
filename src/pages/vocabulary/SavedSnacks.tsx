@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { Button, IconButton, Modal, Stack, TextField } from '@shared/ui'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Menu, MenuItem, Modal, Stack, TextField } from '@shared/ui'
 import {
   dropSnackFromPacks,
   packMembers,
@@ -8,6 +8,7 @@ import {
   type SavedPack,
 } from '../../lib/snacks/packRecord'
 import type { SavedSnack } from '../../lib/snacks/snackRecord'
+import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import {
   deletePack,
   deleteSnack,
@@ -35,6 +36,11 @@ export function SavedSnacks({
   const [savingId, setSavingId] = useState<string | null>(null)
   const [renameError, setRenameError] = useState('')
   const [editor, setEditor] = useState<PackEditor | null>(null)
+  const [query, setQuery] = useState('')
+  const [lang, setLang] = useState<'all' | SpeechLang>('all')
+  const [openIds, setOpenIds] = useState<string[]>([])
+  const [menuKey, setMenuKey] = useState<string | null>(null)
+  const [lastCrunch, setLastCrunch] = useState<LastCrunch | null>(() => readLastCrunch())
   const editingRef = useRef(editing)
   const editorRef = useRef(editor)
   editingRef.current = editing
@@ -151,12 +157,23 @@ export function SavedSnacks({
     }
   }
 
+  function playSnack(snack: SavedSnack) {
+    const next = { kind: 'snack' as const, id: snack.id }
+    setLastCrunch(next)
+    writeLastCrunch(next)
+    setError('')
+    onRestudy(snack)
+  }
+
   function crunchPack(pack: SavedPack) {
     const play = snackFromPack(pack, snacks)
     if (!play) {
       setError('Add a snack with questions before crunching this pack.')
       return
     }
+    const next = { kind: 'pack' as const, id: pack.id }
+    setLastCrunch(next)
+    writeLastCrunch(next)
     setError('')
     onRestudy(play)
   }
@@ -194,6 +211,10 @@ export function SavedSnacks({
     }
   }
 
+  const needle = query.trim().toLowerCase()
+  const languages = SPEECH_LANGS.filter((item) => snacks.some((snack) => snack.speechLang === item.id))
+  const continueTarget = resolveContinue(lastCrunch, snacks, packs, playSnack, crunchPack)
+
   return (
     <section className="vocab-snacks" aria-label="Your Snack Vault">
       <div className="vocab-sample-row">
@@ -216,6 +237,48 @@ export function SavedSnacks({
           New pack
         </button>
       </div>
+      <input
+        type="search"
+        className="vocab-vault-search"
+        placeholder="Search snacks"
+        aria-label="Search snacks"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {languages.length > 1 ? (
+        <div className="vocab-vault-filters" role="group" aria-label="Language">
+          <button
+            type="button"
+            className={lang === 'all' ? 'vocab-vault-chip is-on' : 'vocab-vault-chip'}
+            aria-pressed={lang === 'all'}
+            onClick={() => setLang('all')}
+          >
+            All
+          </button>
+          {languages.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={lang === item.id ? 'vocab-vault-chip is-on' : 'vocab-vault-chip'}
+              aria-pressed={lang === item.id}
+              onClick={() => setLang(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {continueTarget ? (
+        <div className="vocab-continue">
+          <div className="vocab-snack__copy">
+            <p className="vocab-snack__title">{continueTarget.title}</p>
+            <p className="ds-subtitle">{continueTarget.detail}</p>
+          </div>
+          <Button size="sm" className="btn-pop" onClick={continueTarget.play}>
+            Crunch
+          </Button>
+        </div>
+      ) : null}
       {loading ? <p className="ds-subtitle">Loading your snacks…</p> : null}
       {error ? (
         <p className="vocab-auth-error" role="alert">
@@ -229,6 +292,12 @@ export function SavedSnacks({
       <Stack gap="3">
         {packs.map((pack) => {
           const members = packMembers(pack, snacks)
+          const shown = visibleSnacks(members, pack.title, needle, lang)
+          const titleHit = needle.length > 0 && pack.title.toLowerCase().includes(needle)
+          const langHit = lang === 'all' || members.length === 0 || members.some((snack) => snack.speechLang === lang)
+          if (shown.length === 0 && !(titleHit && langHit) && needle.length > 0) return null
+          if (shown.length === 0 && !langHit) return null
+          const open = needle.length > 0 || openIds.includes(pack.id)
           const renaming = editing?.kind === 'pack' && editing.id === pack.id
           return (
             <article key={pack.id} className="vocab-pack">
@@ -245,102 +314,125 @@ export function SavedSnacks({
               ) : (
                 <div className="vocab-pack__head">
                   <div className="vocab-snack__copy">
-                    <div className="vocab-snack__title-row">
-                      <p className="vocab-snack__title">{pack.title}</p>
-                      <IconButton
-                        label={`Rename ${pack.title}`}
-                        className="vocab-snack__edit"
-                        onClick={() => startRename('pack', pack.id, pack.title)}
-                      >
-                        <PencilIcon />
-                      </IconButton>
-                    </div>
+                    <p className="vocab-snack__title">{pack.title}</p>
                     <p className="ds-subtitle">{packMeta(members)}</p>
                   </div>
                   <div className="vocab-snack__actions">
                     <Button size="sm" className="btn-pop" onClick={() => crunchPack(pack)}>
                       Crunch pack
                     </Button>
-                    <IconButton
-                      label={`Delete pack ${pack.title}`}
-                      className="vocab-snack__delete"
-                      onClick={() => void removePack(pack)}
+                    <Button
+                      size="sm"
+                      variant="quiet"
+                      aria-expanded={open}
+                      aria-label={open ? `Hide ${pack.title}` : `Open ${pack.title}`}
+                      onClick={() =>
+                        setOpenIds((current) =>
+                          current.includes(pack.id) ? current.filter((id) => id !== pack.id) : [...current, pack.id],
+                        )
+                      }
                     >
-                      <TrashIcon />
-                    </IconButton>
+                      {open ? 'Hide' : 'Open'}
+                    </Button>
+                    <MoreMenu
+                      label={`More actions for ${pack.title}`}
+                      open={menuKey === `pack:${pack.id}`}
+                      onToggle={() => setMenuKey((current) => (current === `pack:${pack.id}` ? null : `pack:${pack.id}`))}
+                    >
+                      <MenuItem
+                        onClick={() => {
+                          setMenuKey(null)
+                          startRename('pack', pack.id, pack.title)
+                        }}
+                      >
+                        Rename
+                      </MenuItem>
+                      <MenuItem
+                        onClick={() => {
+                          setMenuKey(null)
+                          setEditor({
+                            mode: 'add',
+                            packId: pack.id,
+                            title: pack.title,
+                            selected: [],
+                            existingIds: pack.snackIds,
+                            choices: snacks.filter((snack) => !pack.snackIds.includes(snack.id)),
+                            saving: false,
+                            error: '',
+                          })
+                        }}
+                      >
+                        Add snacks
+                      </MenuItem>
+                      <MenuItem
+                        danger
+                        onClick={() => {
+                          setMenuKey(null)
+                          void removePack(pack)
+                        }}
+                      >
+                        Delete pack
+                      </MenuItem>
+                    </MoreMenu>
                   </div>
                 </div>
               )}
-              <ul className="vocab-pack__snacks">
-                {members.map((snack) => (
-                  <li key={snack.id}>
-                    <SnackRow
-                      snack={snack}
-                      editing={editing?.kind === 'snack' && editing.id === snack.id}
-                      draftTitle={draftTitle}
-                      renameError={renameError}
-                      saving={savingId === snack.id}
-                      onDraftTitle={setDraftTitle}
-                      onStartRename={() => startRename('snack', snack.id, snack.title)}
-                      onSaveRename={() => void saveRename('snack', snack.id, snack.title)}
-                      onCancelRename={cancelRename}
-                      onRestudy={() => onRestudy(snack)}
-                      onDelete={() => void removeSnack(snack)}
-                      extraAction={{
-                        title: 'Remove',
-                        onClick: () => void takeOut(pack, snack.id),
-                      }}
-                    />
-                  </li>
-                ))}
-              </ul>
-              <div className="vocab-pack__add">
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  className="btn-pop"
-                  onClick={() =>
-                    setEditor({
-                      mode: 'add',
-                      packId: pack.id,
-                      title: pack.title,
-                      selected: [],
-                      existingIds: pack.snackIds,
-                      choices: snacks.filter((snack) => !pack.snackIds.includes(snack.id)),
-                      saving: false,
-                      error: '',
-                    })
-                  }
-                >
-                  Add snacks
-                </Button>
-              </div>
+              {open ? (
+                <ul className="vocab-pack__snacks">
+                  {shown.map((snack) => (
+                    <li key={snack.id}>
+                      <SnackRow
+                        snack={snack}
+                        editing={editing?.kind === 'snack' && editing.id === snack.id}
+                        draftTitle={draftTitle}
+                        renameError={renameError}
+                        saving={savingId === snack.id}
+                        menuOpen={menuKey === `snack:${snack.id}`}
+                        onToggleMenu={() =>
+                          setMenuKey((current) => (current === `snack:${snack.id}` ? null : `snack:${snack.id}`))
+                        }
+                        onDraftTitle={setDraftTitle}
+                        onStartRename={() => startRename('snack', snack.id, snack.title)}
+                        onSaveRename={() => void saveRename('snack', snack.id, snack.title)}
+                        onCancelRename={cancelRename}
+                        onRestudy={() => playSnack(snack)}
+                        onDelete={() => void removeSnack(snack)}
+                        extraAction={{
+                          title: 'Remove from pack',
+                          onClick: () => void takeOut(pack, snack.id),
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </article>
           )
         })}
 
-        {loose.length > 0 ? (
-          <div className="vocab-loose">
-            {packs.length > 0 ? <h3 className="vocab-loose__label">Not in a pack</h3> : null}
-            <Stack gap="3">
-              {loose.map((snack) => (
-                <SnackRow
-                  key={snack.id}
-                  snack={snack}
-                  editing={editing?.kind === 'snack' && editing.id === snack.id}
-                  draftTitle={draftTitle}
-                  renameError={renameError}
-                  saving={savingId === snack.id}
-                  onDraftTitle={setDraftTitle}
-                  onStartRename={() => startRename('snack', snack.id, snack.title)}
-                  onSaveRename={() => void saveRename('snack', snack.id, snack.title)}
-                  onCancelRename={cancelRename}
-                  onRestudy={() => onRestudy(snack)}
-                  onDelete={() => void removeSnack(snack)}
-                />
-              ))}
-            </Stack>
-          </div>
+        {visibleSnacks(loose, '', needle, lang).length > 0 ? (
+          <LooseSnacks
+            snacks={visibleSnacks(loose, '', needle, lang)}
+            grouped={packs.length > 0}
+            open={packs.length === 0 || needle.length > 0 || openIds.includes('loose')}
+            onToggle={() =>
+              setOpenIds((current) =>
+                current.includes('loose') ? current.filter((id) => id !== 'loose') : [...current, 'loose'],
+              )
+            }
+            editing={editing}
+            draftTitle={draftTitle}
+            renameError={renameError}
+            savingId={savingId}
+            menuKey={menuKey}
+            onToggleMenu={(id) => setMenuKey((current) => (current === `snack:${id}` ? null : `snack:${id}`))}
+            onDraftTitle={setDraftTitle}
+            onStartRename={(snack) => startRename('snack', snack.id, snack.title)}
+            onSaveRename={(snack) => void saveRename('snack', snack.id, snack.title)}
+            onCancelRename={cancelRename}
+            onRestudy={playSnack}
+            onDelete={(snack) => void removeSnack(snack)}
+          />
         ) : null}
       </Stack>
 
@@ -441,12 +533,108 @@ function PackEditorModal({
   )
 }
 
+function LooseSnacks({
+  snacks,
+  grouped,
+  open,
+  onToggle,
+  editing,
+  draftTitle,
+  renameError,
+  savingId,
+  menuKey,
+  onToggleMenu,
+  onDraftTitle,
+  onStartRename,
+  onSaveRename,
+  onCancelRename,
+  onRestudy,
+  onDelete,
+}: {
+  snacks: SavedSnack[]
+  grouped: boolean
+  open: boolean
+  onToggle: () => void
+  editing: { kind: 'snack' | 'pack'; id: string } | null
+  draftTitle: string
+  renameError: string
+  savingId: string | null
+  menuKey: string | null
+  onToggleMenu: (id: string) => void
+  onDraftTitle: (value: string) => void
+  onStartRename: (snack: SavedSnack) => void
+  onSaveRename: (snack: SavedSnack) => void
+  onCancelRename: () => void
+  onRestudy: (snack: SavedSnack) => void
+  onDelete: (snack: SavedSnack) => void
+}) {
+  return (
+    <div className="vocab-loose">
+      {grouped ? (
+        <div className="vocab-pack__head">
+          <Button size="sm" variant="quiet" aria-expanded={open} onClick={onToggle}>
+            {open ? 'Hide loose snacks' : 'Open loose snacks'}
+          </Button>
+          <p className="ds-subtitle">
+            {snacks.length} snack{snacks.length === 1 ? '' : 's'} not in a pack
+          </p>
+        </div>
+      ) : null}
+      {open ? (
+        <Stack gap="2">
+          {snacks.map((snack) => (
+            <SnackRow
+              key={snack.id}
+              snack={snack}
+              editing={editing?.kind === 'snack' && editing.id === snack.id}
+              draftTitle={draftTitle}
+              renameError={renameError}
+              saving={savingId === snack.id}
+              menuOpen={menuKey === `snack:${snack.id}`}
+              onToggleMenu={() => onToggleMenu(snack.id)}
+              onDraftTitle={onDraftTitle}
+              onStartRename={() => onStartRename(snack)}
+              onSaveRename={() => onSaveRename(snack)}
+              onCancelRename={onCancelRename}
+              onRestudy={() => onRestudy(snack)}
+              onDelete={() => onDelete(snack)}
+            />
+          ))}
+        </Stack>
+      ) : null}
+    </div>
+  )
+}
+
+function MoreMenu({
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  label: string
+  open: boolean
+  onToggle: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="vocab-more">
+      <Button size="sm" variant="quiet" aria-label={label} aria-expanded={open} aria-haspopup="menu" onClick={onToggle}>
+        More
+      </Button>
+      {open ? <Menu>{children}</Menu> : null}
+    </div>
+  )
+}
+
 function SnackRow({
   snack,
   editing,
   draftTitle,
   renameError,
   saving,
+  menuOpen,
+  onToggleMenu,
   onDraftTitle,
   onStartRename,
   onSaveRename,
@@ -460,6 +648,8 @@ function SnackRow({
   draftTitle: string
   renameError: string
   saving: boolean
+  menuOpen: boolean
+  onToggleMenu: () => void
   onDraftTitle: (value: string) => void
   onStartRename: () => void
   onSaveRename: () => void
@@ -468,8 +658,9 @@ function SnackRow({
   onDelete?: () => void
   extraAction?: { title: string; onClick: () => void }
 }) {
+  const count = snack.questions.length
   return (
-    <article className="vocab-snack">
+    <article className="vocab-snack vocab-line">
       {editing ? (
         <RenameForm
           label="Snack name"
@@ -482,29 +673,45 @@ function SnackRow({
         />
       ) : (
         <>
-          <div className="vocab-snack__copy">
-            <div className="vocab-snack__title-row">
-              <p className="vocab-snack__title">{snack.title}</p>
-              <IconButton label={`Rename ${snack.title}`} className="vocab-snack__edit" onClick={onStartRename}>
-                <PencilIcon />
-              </IconButton>
-            </div>
-            <p className="ds-subtitle">{snackMeta(snack)}</p>
-          </div>
+          <p className="vocab-snack__title vocab-line__title">{snack.title}</p>
+          <p className="ds-subtitle vocab-line__count">
+            {count === 0 ? 'Saved list' : `${count} question${count === 1 ? '' : 's'}`}
+          </p>
           <div className="vocab-snack__actions">
             <Button size="sm" className="btn-pop" onClick={onRestudy}>
-              Crunch Again
+              Crunch
             </Button>
-            {extraAction ? (
-              <Button size="sm" variant="quiet" onClick={extraAction.onClick}>
-                {extraAction.title}
-              </Button>
-            ) : null}
-            {onDelete ? (
-              <IconButton label={`Delete ${snack.title}`} className="vocab-snack__delete" onClick={onDelete}>
-                <TrashIcon />
-              </IconButton>
-            ) : null}
+            <MoreMenu label={`More actions for ${snack.title}`} open={menuOpen} onToggle={onToggleMenu}>
+              <MenuItem
+                onClick={() => {
+                  onToggleMenu()
+                  onStartRename()
+                }}
+              >
+                Rename
+              </MenuItem>
+              {extraAction ? (
+                <MenuItem
+                  onClick={() => {
+                    onToggleMenu()
+                    extraAction.onClick()
+                  }}
+                >
+                  {extraAction.title}
+                </MenuItem>
+              ) : null}
+              {onDelete ? (
+                <MenuItem
+                  danger
+                  onClick={() => {
+                    onToggleMenu()
+                    onDelete()
+                  }}
+                >
+                  Delete
+                </MenuItem>
+              ) : null}
+            </MoreMenu>
           </div>
         </>
       )}
@@ -566,6 +773,69 @@ function RenameForm({
   )
 }
 
+type LastCrunch = { kind: 'snack' | 'pack'; id: string }
+
+const LAST_CRUNCH_KEY = 'brain-snack.lastCrunch'
+
+function readLastCrunch(): LastCrunch | null {
+  try {
+    const raw = localStorage.getItem(LAST_CRUNCH_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<LastCrunch>
+    if ((parsed.kind === 'snack' || parsed.kind === 'pack') && typeof parsed.id === 'string') {
+      return { kind: parsed.kind, id: parsed.id }
+    }
+  } catch {
+    // A missing memory just falls back to the newest snack.
+  }
+  return null
+}
+
+function writeLastCrunch(value: LastCrunch): void {
+  try {
+    localStorage.setItem(LAST_CRUNCH_KEY, JSON.stringify(value))
+  } catch {
+    // The continue row still updates for this visit.
+  }
+}
+
+function visibleSnacks(
+  snacks: readonly SavedSnack[],
+  groupTitle: string,
+  needle: string,
+  lang: 'all' | SpeechLang,
+): SavedSnack[] {
+  const titleHit = needle.length > 0 && groupTitle.toLowerCase().includes(needle)
+  return snacks.filter((snack) => {
+    if (lang !== 'all' && snack.speechLang !== lang) return false
+    if (!needle || titleHit) return true
+    return snack.title.toLowerCase().includes(needle)
+  })
+}
+
+function resolveContinue(
+  last: LastCrunch | null,
+  snacks: readonly SavedSnack[],
+  packs: readonly SavedPack[],
+  playSnack: (snack: SavedSnack) => void,
+  crunchPack: (pack: SavedPack) => void,
+): { title: string; detail: string; play: () => void } | null {
+  if (last?.kind === 'pack') {
+    const pack = packs.find((item) => item.id === last.id)
+    if (pack) return { title: pack.title, detail: 'Last pack you opened', play: () => crunchPack(pack) }
+  }
+  if (last?.kind === 'snack') {
+    const snack = snacks.find((item) => item.id === last.id)
+    if (snack) return { title: snack.title, detail: 'Last list you opened', play: () => playSnack(snack) }
+  }
+  const newest = snacks.reduce<SavedSnack | null>((best, snack) => {
+    if (!best || snack.createdAt > best.createdAt) return snack
+    return best
+  }, null)
+  if (!newest) return null
+  return { title: newest.title, detail: 'Most recent snack', play: () => playSnack(newest) }
+}
+
 function snackMeta(snack: SavedSnack): string {
   const count = snack.questions.length === 0 ? 'Saved list' : `${snack.questions.length} questions`
   if (!snack.createdAt) return count
@@ -599,24 +869,3 @@ function uniqueIds(ids: readonly string[]): string[] {
   return next
 }
 
-function PencilIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M4 20h4.5L19 9.5 14.5 5 4 15.5V20zM14.5 5l4.5 4.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function TrashIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M4 7h16M9 7V5h6v2M8 7l1 13h6l1-13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
-}

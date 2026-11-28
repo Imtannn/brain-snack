@@ -48,6 +48,7 @@ function snack(id: string, title: string) {
 
 describe('SavedSnacks packs', () => {
   beforeEach(() => {
+    localStorage.clear()
     listSnacks.mockReset()
     listPacks.mockReset()
     savePack.mockReset()
@@ -75,5 +76,27 @@ describe('SavedSnacks packs', () => {
     expect(onRestudy).toHaveBeenCalled()
     expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('French verbs')
     expect(onRestudy.mock.calls[0]?.[0]?.questions).toHaveLength(2)
+  })
+
+  it('keeps snacks inside a pack hidden until the pack is opened', async () => {
+    listPacks.mockResolvedValue([
+      {
+        id: 'pack-1',
+        ownerId: 'user-a',
+        title: 'French verbs',
+        snackIds: ['aller', 'avoir'],
+        createdAt: 1,
+      },
+    ])
+    render(
+      <ThemeProvider>
+        <SavedSnacks uid="user-a" onRestudy={vi.fn()} />
+      </ThemeProvider>,
+    )
+    expect(await screen.findByText('French verbs')).toBeTruthy()
+    expect(screen.queryByText('AVOIR')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Open French verbs' }))
+    expect(screen.getAllByText('ALLER').length).toBeGreaterThan(0)
+    expect(screen.getByText('AVOIR')).toBeTruthy()
   })
 })
