@@ -172,7 +172,15 @@ function speakNow(
     }
   }
   utterance.onend = () => options?.onEnd?.()
-  utterance.onerror = () => options?.onError?.('Could not play that word.')
+  utterance.onerror = (event) => {
+    const reason = event.error
+    // Choosing an answer or starting the next bite cancels the current voice.
+    if (reason === 'interrupted' || reason === 'canceled') {
+      options?.onEnd?.()
+      return
+    }
+    options?.onError?.('Could not play that word.')
+  }
   synth.speak(utterance)
 }
 

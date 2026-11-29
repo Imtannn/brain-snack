@@ -673,7 +673,10 @@ function SnackRow({
         />
       ) : (
         <>
-          <p className="vocab-snack__title vocab-line__title">{snack.title}</p>
+          <button type="button" className="vocab-snack__title vocab-line__title vocab-line__open" onClick={onRestudy}>
+            {snack.title}
+          </button>
+          <div className="vocab-line__meta">
           <p className="ds-subtitle vocab-line__count">
             {count === 0 ? 'Saved list' : `${count} question${count === 1 ? '' : 's'}`}
           </p>
@@ -712,6 +715,7 @@ function SnackRow({
                 </MenuItem>
               ) : null}
             </MoreMenu>
+          </div>
           </div>
         </>
       )}

@@ -77,6 +77,7 @@ export function useQuizRun(
   canUseSmartAnswers: boolean,
   onBuilt: (questions: readonly QuizQuestion[], model: string | null) => void,
   onReady: () => void,
+  onBite: (prompt: string) => void = () => {},
 ) {
   const opening = useRef<{ phase: VocabPhase; error: string } | null>(null)
   if (!opening.current) opening.current = initialPhase(restudySnack)
@@ -89,8 +90,15 @@ export function useQuizRun(
   const { lang, setLang } = useSpeechLang()
   const onBuiltRef = useRef(onBuilt)
   const onReadyRef = useRef(onReady)
+  const onBiteRef = useRef(onBite)
   onBuiltRef.current = onBuilt
   onReadyRef.current = onReady
+  onBiteRef.current = onBite
+
+  function announce(questions: readonly QuizQuestion[]) {
+    const prompt = questions[0]?.prompt
+    if (prompt) onBiteRef.current(prompt)
+  }
 
   function startLocalQuiz(seconds: number) {
     const notes = notesFromPaste(paste)
@@ -102,6 +110,7 @@ export function useQuizRun(
     }
     setError('')
     onReadyRef.current()
+    announce(questions)
     setPhase({
       kind: 'quiz',
       runId: uid('run'),
@@ -131,6 +140,7 @@ export function useQuizRun(
         return
       }
       onReadyRef.current()
+      announce(result.questions)
       setPhase({
         kind: 'quiz',
         runId: uid('run'),
@@ -156,12 +166,14 @@ export function useQuizRun(
     pro: boolean,
     model: string | null,
   ) {
+    const next = shuffleQuestions(questions)
     setError('')
     onReadyRef.current()
+    announce(next)
     setPhase({
       kind: 'quiz',
       runId: uid('run'),
-      questions: shuffleQuestions(questions),
+      questions: next,
       seconds,
       rawText,
       pro,
@@ -220,5 +232,9 @@ export function useQuizRun(
     setPhase,
     generating,
     startQuiz,
+    practice(questions: readonly QuizQuestion[]) {
+      if (phase.kind !== 'done' || questions.length === 0) return
+      replay(questions, phase.seconds, phase.rawText, phase.pro, phase.model)
+    },
   }
 }

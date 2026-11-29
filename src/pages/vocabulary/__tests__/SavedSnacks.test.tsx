@@ -64,7 +64,7 @@ describe('SavedSnacks packs', () => {
         <SavedSnacks uid="user-a" onRestudy={onRestudy} />
       </ThemeProvider>,
     )
-    await screen.findByText('ALLER')
+    expect((await screen.findAllByText('ALLER')).length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: 'New pack' }))
     fireEvent.change(screen.getByLabelText('Pack name'), { target: { value: 'French verbs' } })
     fireEvent.click(screen.getByRole('checkbox', { name: /ALLER/ }))

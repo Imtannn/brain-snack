@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { primeSpeech, speakWord, stopSpeaking } from '../../lib/speech/speak'
+import { primeSpeech, speakWord } from '../../lib/speech/speak'
 
 export function HearButton({ text, lang = '' }: { text: string; lang?: string }) {
   const [busy, setBusy] = useState(false)
@@ -7,11 +7,15 @@ export function HearButton({ text, lang = '' }: { text: string; lang?: string })
 
   useEffect(() => {
     primeSpeech()
-    stopSpeaking()
     setBusy(false)
     setError('')
-    return () => stopSpeaking()
   }, [text])
+
+  useEffect(() => {
+    if (!busy) return
+    const id = window.setTimeout(() => setBusy(false), 12000)
+    return () => window.clearTimeout(id)
+  }, [busy])
 
   function hear() {
     if (busy || !text.trim()) return

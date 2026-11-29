@@ -135,6 +135,55 @@ describe('speech voices', () => {
     expect(spoken[0]?.voice).toBeNull()
   })
 
+  it('treats an interrupted voice as finished instead of a playback error', () => {
+    const spoken: Array<{ onend: (() => void) | null; onerror: ((event: { error: string }) => void) | null }> = []
+    class Utterance {
+      text: string
+      lang = ''
+      rate = 1
+      voice: SpeechSynthesisVoice | null = null
+      onend: (() => void) | null = null
+      onerror: ((event: { error: string }) => void) | null = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      getVoices: () => [],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {},
+      speak: (utterance: (typeof spoken)[number]) => {
+        spoken.push(utterance)
+      },
+      set onvoiceschanged(_fn: (() => void) | null) {},
+    })
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
+
+    let ended = 0
+    let errors = 0
+    speakWord('bonjour', {
+      lang: 'fr-FR',
+      onEnd: () => {
+        ended += 1
+      },
+      onError: () => {
+        errors += 1
+      },
+    })
+    spoken[0]?.onerror?.({ error: 'interrupted' })
+    expect(ended).toBe(1)
+    expect(errors).toBe(0)
+    spoken[0]?.onerror?.({ error: 'network' })
+    expect(errors).toBe(1)
+  })
+
   it('remembers the header language and defaults to English', () => {
     localStorage.clear()
     expect(readSpeechLang()).toBe('en-US')

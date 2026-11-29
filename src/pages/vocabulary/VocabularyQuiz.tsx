@@ -4,6 +4,8 @@ import { AUTO_FORWARD_MS, CHOICE_KEYS, MISTAKE_LIMIT, TIMER_TICK_MS } from '../.
 import { advance, expireQuestion, mistakeCount, remainingMs, selectChoice, startSession } from '../../lib/vocabulary/session'
 import type { AnswerRecord, QuizQuestion, QuizSessionState, RevealReason } from '../../lib/vocabulary/types'
 import { Button, type ButtonVariant, ProgressBar, Stack, Surface } from '@shared/ui'
+import { speakWord, stopSpeaking } from '../../lib/speech/speak'
+import { markBiteSpoken, takeBiteSpoken } from '../../lib/speech/biteSpeech'
 import { HearButton } from './HearButton'
 import { MarkdownText } from './MarkdownText'
 import { TutorPanel } from './TutorPanel'
@@ -16,6 +18,7 @@ export function VocabularyQuiz({
   modelNotice = '',
   lang,
   autoForward = false,
+  autoHear = false,
 }: {
   questions: readonly QuizQuestion[]
   seconds: number
@@ -24,6 +27,7 @@ export function VocabularyQuiz({
   modelNotice?: string
   lang: string
   autoForward?: boolean
+  autoHear?: boolean
 }) {
   const [session, setSession] = useState<QuizSessionState>(() =>
     startSession(questions, seconds * 1000, perfNow()),
@@ -31,6 +35,7 @@ export function VocabularyQuiz({
   const question = session.questions[session.index]
   const answering = session.phase === 'question'
   const expire = useCallback((tick: number) => {
+    stopSpeaking()
     setSession((current) => expireQuestion(current, tick))
   }, [])
 
@@ -42,17 +47,34 @@ export function VocabularyQuiz({
       const choice = question.choices[Number(event.key) - 1]
       if (!choice) return
       event.preventDefault()
+      stopSpeaking()
       setSession((current) => selectChoice(current, choice.id, perfNow()))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [answering, question])
 
+  const autoHearRef = useRef(autoHear)
+  autoHearRef.current = autoHear
+
   const goNext = useCallback(() => {
     const step = advance(session, perfNow())
-    if (step.finished) onFinish(step.session.answers)
-    else setSession(step.session)
-  }, [onFinish, session])
+    if (step.finished) {
+      stopSpeaking()
+      onFinish(step.session.answers)
+      return
+    }
+    const next = step.session.questions[step.session.index]
+    if (autoHearRef.current && next) {
+      markBiteSpoken()
+      try {
+        speakWord(next.prompt, { lang })
+      } catch {
+        // The next bite still appears when speech is unavailable.
+      }
+    }
+    setSession(step.session)
+  }, [lang, onFinish, session])
   const goNextRef = useRef(goNext)
   goNextRef.current = goNext
   const [forwardLeft, setForwardLeft] = useState<number | null>(null)
@@ -72,6 +94,19 @@ export function VocabularyQuiz({
       window.clearTimeout(advanceTimer)
     }
   }, [autoForward, session.index, session.phase])
+
+  useEffect(() => {
+    if (session.phase !== 'question' || !question) return
+    if (takeBiteSpoken()) return
+    if (!autoHearRef.current) return
+    try {
+      speakWord(question.prompt, { lang })
+    } catch {
+      // A browser that blocks speech still shows the bite.
+    }
+  }, [session.phase, session.index, question, lang])
+
+  useEffect(() => () => stopSpeaking(), [])
 
   useEffect(() => {
     if (answering || !question) return
@@ -94,6 +129,7 @@ export function VocabularyQuiz({
   const sessionOver = mistakes >= MISTAKE_LIMIT || session.index === session.questions.length - 1
 
   function choose(choiceId: string) {
+    stopSpeaking()
     setSession((current) => selectChoice(current, choiceId, perfNow()))
   }
 

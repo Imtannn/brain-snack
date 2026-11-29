@@ -6,9 +6,11 @@ import { modelNotice } from '../../lib/gemini/client'
 import type { AnswerRecord, QuizQuestion } from '../../lib/vocabulary/types'
 import { snackTitle } from '../../lib/snacks/snackRecord'
 import type { SavedSnack } from '../../lib/snacks/snackRecord'
-import { speakWord } from '../../lib/speech/speak'
+import { markBiteSpoken } from '../../lib/speech/biteSpeech'
+import { speakWord, stopSpeaking } from '../../lib/speech/speak'
 import { useSpeechLang } from '../../lib/speech/SpeechLangProvider'
 import { readAutoForward, writeAutoForward } from '../../lib/vocabulary/autoForward'
+import { readAutoHear, writeAutoHear } from '../../lib/vocabulary/autoHear'
 import { VocabChrome } from './VocabChrome'
 import { VocabularyInput } from './VocabularyInput'
 import { VocabularyQuiz } from './VocabularyQuiz'
@@ -28,12 +30,22 @@ export function VocabularyPage({
   const canUseSmartAnswers = Boolean(user && geminiKey)
   const rememberRef = useRef<(questions: readonly QuizQuestion[], model: string | null) => void>(() => {})
   const readyRef = useRef<() => void>(() => {})
+  const autoHearRef = useRef(false)
   const quiz = useQuizRun(
     restudySnack,
     geminiKey,
     canUseSmartAnswers,
     (questions, model) => rememberRef.current(questions, model),
     () => readyRef.current(),
+    (prompt) => {
+      if (!autoHearRef.current) return
+      markBiteSpoken()
+      try {
+        speakWord(prompt, { lang })
+      } catch {
+        // The bite still starts when this browser cannot speak.
+      }
+    },
   )
   const save = useSnackSave({
     user,
@@ -50,9 +62,15 @@ export function VocabularyPage({
 
   const { phase } = quiz
   const [autoForward, setAutoForwardState] = useState(readAutoForward)
+  const [autoHear, setAutoHearState] = useState(readAutoHear)
+  autoHearRef.current = autoHear
   function setAutoForward(on: boolean) {
     setAutoForwardState(on)
     writeAutoForward(on)
+  }
+  function setAutoHear(on: boolean) {
+    setAutoHearState(on)
+    writeAutoHear(on)
   }
   const banner =
     user && !geminiKey ? 'Add a Brainy key in Settings to unlock Smart Answers and the tutor.' : ''
@@ -119,6 +137,15 @@ export function VocabularyPage({
                     label="Auto forward. The next bite starts 5 seconds after an answer."
                   />
                 </div>
+                <div className="vocab-auto">
+                  <span>Hear</span>
+                  <Switch
+                    size="sm"
+                    checked={autoHear}
+                    onChange={setAutoHear}
+                    label="Auto hear. Each new bite speaks as it appears."
+                  />
+                </div>
                 <Button variant="quiet" onClick={() => quiz.setPhase({ kind: 'input' })}>
                   Edit bites
                 </Button>
@@ -131,6 +158,7 @@ export function VocabularyPage({
             seconds={phase.seconds}
             lang={lang}
             autoForward={autoForward}
+            autoHear={autoHear}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}
             onFinish={(answers) => {
@@ -168,8 +196,19 @@ export function VocabularyPage({
             speechLang={lang}
             correct={phase.answers.filter((answer) => answer.correct).length}
             total={phase.answers.length}
-            onAgain={quiz.startQuiz}
-            onHome={onHome}
+            onAgain={() => {
+              stopSpeaking()
+              quiz.startQuiz()
+            }}
+            onMissed={(questions) => quiz.practice(questions)}
+            onHome={
+              onHome
+                ? () => {
+                    stopSpeaking()
+                    onHome()
+                  }
+                : undefined
+            }
             canSave={Boolean(user) && !save.saved}
             title={save.saveTitle}
             onTitle={(value) => {
@@ -201,7 +240,10 @@ function WordReview({
 
   function hear(text: string) {
     try {
-      speakWord(text, { lang: speechLang })
+      speakWord(text, {
+        lang: speechLang,
+        onError: (message) => setHearError(message),
+      })
       setHearError('')
     } catch (err) {
       setHearError(err instanceof Error ? err.message : 'Could not play that word.')
@@ -253,6 +295,7 @@ function Finished({
   correct,
   total,
   onAgain,
+  onMissed,
   onHome,
   canSave,
   title,
@@ -268,6 +311,7 @@ function Finished({
   correct: number
   total: number
   onAgain: () => void
+  onMissed: (questions: readonly QuizQuestion[]) => void
   onHome?: () => void
   canSave: boolean
   title: string
@@ -277,6 +321,9 @@ function Finished({
   saveError: string
   onSave: () => void
 }) {
+  const missed = questions.filter((question) =>
+    answers.some((answer) => answer.questionId === question.id && !answer.correct),
+  )
   const ratio = total > 0 ? correct / total : 0
   const rankClass = ratio === 1 ? 'is-perfect' : ratio >= 0.7 ? 'is-great' : 'is-good'
   const rankLabel = ratio === 1 ? '🏆 Snack Master (100%)' : ratio >= 0.7 ? '⚡️ Brain Buffet' : '🍪 Quick Nibble'
@@ -292,6 +339,11 @@ function Finished({
         {correct} of {total} correct.
       </p>
       <WordReview questions={questions} answers={answers} speechLang={speechLang} />
+      {missed.length > 0 ? (
+        <Button onClick={() => onMissed(missed)} size="lg" block className="btn-pop">
+          Practice missed ({missed.length})
+        </Button>
+      ) : null}
       {saved ? (
         <p className="vocab-save-toast" role="status">
           Snack saved. It’s waiting in Your Snack Vault.
