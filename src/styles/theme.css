@@ -52,18 +52,24 @@
 
   /* Semantic mappings */
   --signal: var(--melon);
+  --signal-soft: var(--melon-wash);
   --danger: var(--melon);
   --success: var(--mint);
   --color-success: var(--mint);
   --warn: var(--marigold);
   --info: var(--blueberry);
   --accent: var(--melon);
+  --mute: var(--ink-muted);
+  --focus: var(--blueberry);
+  --field-bg: var(--bg-elevated);
 
   /* Tactile Physics & Shadows */
   --shadow-drop: #D6C6B3;
   --shadow-color: #D6C6B3;
-  --card-shadow: 0 4px 0 #DFD2C4;
-  --card-shadow-ambient: 0 12px 32px rgba(110, 80, 45, 0.05);
+  --shadow-sm: 0 4px 0 #DFD2C4;
+  --shadow-deep: 0 12px 32px rgba(110, 80, 45, 0.05);
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-ambient: var(--shadow-deep);
 
   /* Keycaps */
   --keycap-bg: #F4EFEA;
@@ -130,18 +136,24 @@
 
   /* Semantic mappings */
   --signal: var(--melon);
+  --signal-soft: var(--melon-wash);
   --danger: var(--melon);
   --success: var(--mint);
   --color-success: var(--mint);
   --warn: var(--marigold);
   --info: var(--blueberry);
   --accent: var(--melon);
+  --mute: var(--ink-muted);
+  --focus: var(--blueberry);
+  --field-bg: var(--bg-elevated);
 
   /* Tactile Physics & Shadows */
   --shadow-drop: #040508;
   --shadow-color: #040508;
-  --card-shadow: 0 4px 0 #05060B;
-  --card-shadow-ambient: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --shadow-sm: 0 4px 0 #05060B;
+  --shadow-deep: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --card-shadow: var(--shadow-sm);
+  --card-shadow-ambient: var(--shadow-deep);
 
   /* Keycaps */
   --keycap-bg: #1A1C29;

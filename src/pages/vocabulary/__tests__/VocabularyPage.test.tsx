@@ -62,6 +62,12 @@ describe('VocabularyPage', () => {
     fireEvent.click(auto)
     expect(auto.getAttribute('aria-checked')).toBe('true')
     expect(localStorage.getItem('brain-snack.autoForward')).toBe('1')
+    expect(screen.getByText('5s')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Wait one second more' }))
+    expect(screen.getByText('6s')).toBeTruthy()
+    expect(localStorage.getItem('brain-snack.autoForwardSeconds')).toBe('6')
+    fireEvent.click(screen.getByRole('button', { name: 'Wait one second less' }))
+    expect(localStorage.getItem('brain-snack.autoForwardSeconds')).toBe('5')
   })
 
   it('lists every crunched word and plays it when the row is tapped', () => {

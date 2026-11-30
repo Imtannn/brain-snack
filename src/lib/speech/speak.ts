@@ -166,7 +166,6 @@ function speakNow(
   if (!usesDeviceVoiceSettings()) {
     const voice = pickDeviceVoice(voices, lang)
     if (voice) {
-      console.log('🗣️ Voice loaded:', voice.name, 'Local:', voice.localService)
       utterance.voice = voice
       utterance.lang = voice.lang || lang
     }

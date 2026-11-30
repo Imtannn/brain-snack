@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { perfNow } from '../../lib/core/clock'
-import { AUTO_FORWARD_MS, CHOICE_KEYS, MISTAKE_LIMIT, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
+import { clampAutoForwardSeconds } from '../../lib/vocabulary/autoForward'
+import { AUTO_FORWARD_DEFAULT_SECONDS, CHOICE_KEYS, MISTAKE_LIMIT, TIMER_TICK_MS } from '../../lib/vocabulary/constants'
 import { advance, expireQuestion, mistakeCount, remainingMs, selectChoice, startSession } from '../../lib/vocabulary/session'
 import type { AnswerRecord, QuizQuestion, QuizSessionState, RevealReason } from '../../lib/vocabulary/types'
 import { Button, type ButtonVariant, ProgressBar, Stack, Surface } from '@shared/ui'
@@ -18,6 +19,7 @@ export function VocabularyQuiz({
   modelNotice = '',
   lang,
   autoForward = false,
+  autoForwardSeconds = AUTO_FORWARD_DEFAULT_SECONDS,
   autoHear = false,
 }: {
   questions: readonly QuizQuestion[]
@@ -27,6 +29,7 @@ export function VocabularyQuiz({
   modelNotice?: string
   lang: string
   autoForward?: boolean
+  autoForwardSeconds?: number
   autoHear?: boolean
 }) {
   const [session, setSession] = useState<QuizSessionState>(() =>
@@ -79,21 +82,22 @@ export function VocabularyQuiz({
   goNextRef.current = goNext
   const [forwardLeft, setForwardLeft] = useState<number | null>(null)
 
+  const waitMs = clampAutoForwardSeconds(autoForwardSeconds) * 1000
   useEffect(() => {
     if (!autoForward || session.phase !== 'revealed') {
       setForwardLeft(null)
       return
     }
     const started = perfNow()
-    const leftNow = () => Math.max(0, Math.ceil((AUTO_FORWARD_MS - (perfNow() - started)) / 1000))
+    const leftNow = () => Math.max(0, Math.ceil((waitMs - (perfNow() - started)) / 1000))
     setForwardLeft(leftNow())
     const tick = window.setInterval(() => setForwardLeft(leftNow()), 200)
-    const advanceTimer = window.setTimeout(() => goNextRef.current(), AUTO_FORWARD_MS)
+    const advanceTimer = window.setTimeout(() => goNextRef.current(), waitMs)
     return () => {
       window.clearInterval(tick)
       window.clearTimeout(advanceTimer)
     }
-  }, [autoForward, session.index, session.phase])
+  }, [autoForward, session.index, session.phase, waitMs])
 
   useEffect(() => {
     if (session.phase !== 'question' || !question) return
@@ -199,7 +203,9 @@ export function VocabularyQuiz({
             {sessionOver ? 'See results' : 'Next question'}
           </Button>
           {forwardLeft != null ? (
-            <p className="ds-subtitle vocab-auto-note">Next bite in {forwardLeft}s</p>
+            <p className="ds-subtitle vocab-auto-note">
+              {sessionOver ? 'Results' : 'Next bite'} in {forwardLeft}s
+            </p>
           ) : null}
         </Stack>
       ) : (

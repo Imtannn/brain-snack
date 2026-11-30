@@ -9,7 +9,14 @@ import type { SavedSnack } from '../../lib/snacks/snackRecord'
 import { markBiteSpoken } from '../../lib/speech/biteSpeech'
 import { speakWord, stopSpeaking } from '../../lib/speech/speak'
 import { useSpeechLang } from '../../lib/speech/SpeechLangProvider'
-import { readAutoForward, writeAutoForward } from '../../lib/vocabulary/autoForward'
+import {
+  clampAutoForwardSeconds,
+  readAutoForward,
+  readAutoForwardSeconds,
+  writeAutoForward,
+  writeAutoForwardSeconds,
+} from '../../lib/vocabulary/autoForward'
+import { AUTO_FORWARD_MAX_SECONDS, AUTO_FORWARD_MIN_SECONDS } from '../../lib/vocabulary/constants'
 import { readAutoHear, writeAutoHear } from '../../lib/vocabulary/autoHear'
 import { VocabChrome } from './VocabChrome'
 import { VocabularyInput } from './VocabularyInput'
@@ -62,11 +69,17 @@ export function VocabularyPage({
 
   const { phase } = quiz
   const [autoForward, setAutoForwardState] = useState(readAutoForward)
+  const [autoForwardSeconds, setAutoForwardSecondsState] = useState(readAutoForwardSeconds)
   const [autoHear, setAutoHearState] = useState(readAutoHear)
   autoHearRef.current = autoHear
   function setAutoForward(on: boolean) {
     setAutoForwardState(on)
     writeAutoForward(on)
+  }
+  function setAutoForwardSeconds(seconds: number) {
+    const next = clampAutoForwardSeconds(seconds)
+    setAutoForwardSecondsState(next)
+    writeAutoForwardSeconds(next)
   }
   function setAutoHear(on: boolean) {
     setAutoHearState(on)
@@ -134,8 +147,31 @@ export function VocabularyPage({
                     size="sm"
                     checked={autoForward}
                     onChange={setAutoForward}
-                    label="Auto forward. The next bite starts 5 seconds after an answer."
+                    label={`Auto forward. The next bite starts ${autoForwardSeconds} ${autoForwardSeconds === 1 ? 'second' : 'seconds'} after an answer.`}
                   />
+                  {autoForward ? (
+                    <span className="vocab-auto__wait" role="group" aria-label="Seconds before the next bite">
+                      <button
+                        type="button"
+                        className="vocab-auto__step"
+                        aria-label="Wait one second less"
+                        disabled={autoForwardSeconds <= AUTO_FORWARD_MIN_SECONDS}
+                        onClick={() => setAutoForwardSeconds(autoForwardSeconds - 1)}
+                      >
+                        −
+                      </button>
+                      <span className="vocab-auto__seconds">{autoForwardSeconds}s</span>
+                      <button
+                        type="button"
+                        className="vocab-auto__step"
+                        aria-label="Wait one second more"
+                        disabled={autoForwardSeconds >= AUTO_FORWARD_MAX_SECONDS}
+                        onClick={() => setAutoForwardSeconds(autoForwardSeconds + 1)}
+                      >
+                        +
+                      </button>
+                    </span>
+                  ) : null}
                 </div>
                 <div className="vocab-auto">
                   <span>Hear</span>
@@ -158,6 +194,7 @@ export function VocabularyPage({
             seconds={phase.seconds}
             lang={lang}
             autoForward={autoForward}
+            autoForwardSeconds={autoForwardSeconds}
             autoHear={autoHear}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}

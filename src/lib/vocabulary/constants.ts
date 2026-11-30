@@ -4,7 +4,9 @@ export const MIN_SECONDS = 3
 export const MAX_SECONDS = 180
 export const MAX_NOTES = 2000
 export const TIMER_TICK_MS = 100
-export const AUTO_FORWARD_MS = 5000
+export const AUTO_FORWARD_DEFAULT_SECONDS = 5
+export const AUTO_FORWARD_MIN_SECONDS = 2
+export const AUTO_FORWARD_MAX_SECONDS = 30
 export const MISTAKE_LIMIT = 3
 
 export const CHOICE_KEYS = ['A', 'B', 'C', 'D'] as const

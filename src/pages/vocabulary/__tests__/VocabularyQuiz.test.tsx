@@ -87,6 +87,23 @@ describe('VocabularyQuiz', () => {
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
+  it('moves to the next bite after the wait the learner chose', () => {
+    vi.useFakeTimers()
+    render(
+      <VocabularyQuiz questions={questions} seconds={30} lang="en-US" autoForward autoForwardSeconds={2} onFinish={() => {}} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /sensible and realistic/i }))
+    expect(screen.getByText(/Next bite in 2s/)).toBeTruthy()
+    act(() => {
+      vi.advanceTimersByTime(1999)
+    })
+    expect(screen.queryByText('pragmatic')).toBeNull()
+    act(() => {
+      vi.advanceTimersByTime(1)
+    })
+    expect(screen.getByText('pragmatic')).toBeTruthy()
+  })
+
   it('moves to the next bite 5 seconds after an answer when auto forward is on', () => {
     vi.useFakeTimers()
     render(<VocabularyQuiz questions={questions} seconds={30} lang="en-US" autoForward onFinish={() => {}} />)

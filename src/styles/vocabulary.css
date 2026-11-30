@@ -281,6 +281,43 @@
   font-weight: 800;
 }
 
+.vocab-auto__wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.vocab-auto__step {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vocab-auto__step:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.vocab-auto__step:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.vocab-auto__seconds {
+  min-width: 2.4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .vocab-auto-note {
   margin: 0;
   text-align: center;
