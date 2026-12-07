@@ -34,6 +34,9 @@ export function pickDeviceVoice(voices: SpeechSynthesisVoice[], lang: string): S
     ? exact
     : voices.filter((voice) => normalizeLang(voice.lang).split('-')[0] === prefix)
   if (pool.length === 0) return null
+  // A voice marked default is the one chosen in Settings for this language.
+  const preferred = pool.find((voice) => voice.default)
+  if (preferred) return preferred
   return pool.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0] ?? null
 }
 
@@ -143,13 +146,22 @@ export function stopSpeaking(): void {
   if (synth.speaking || synth.pending) synth.cancel()
 }
 
-/** iPhone and iPad use the voice chosen in Settings when `voice` is left unset. */
+/** iPhone and iPad must speak inside the tap. Their voice is still chosen for the bite's language. */
 export function usesDeviceVoiceSettings(): boolean {
   if (typeof navigator === 'undefined') return false
   const ua = navigator.userAgent || ''
   if (/iPhone|iPad|iPod/i.test(ua)) return true
   const platform = navigator.platform || ''
   return platform === 'MacIntel' && navigator.maxTouchPoints > 1
+}
+
+/** Voices from an earlier getVoices() call are ignored by Safari, so read them at speak time. */
+function liveVoices(): SpeechSynthesisVoice[] {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return cachedVoices
+  const live = window.speechSynthesis.getVoices()
+  if (live.length === 0) return cachedVoices
+  cachedVoices = live
+  return live
 }
 
 function speakNow(
@@ -162,13 +174,12 @@ function speakNow(
   const utterance = new SpeechSynthesisUtterance(word)
   utterance.lang = lang
   utterance.rate = 0.92
-  // Pinning a voice on iOS replaces the Spoken Content voice from Settings.
-  if (!usesDeviceVoiceSettings()) {
-    const voice = pickDeviceVoice(voices, lang)
-    if (voice) {
-      utterance.voice = voice
-      utterance.lang = voice.lang || lang
-    }
+  // Always pick a voice for this bite's language. Leaving it unset makes Safari and
+  // iOS keep the previous language for the rest of a mixed pack.
+  const voice = pickDeviceVoice(voices, lang)
+  if (voice) {
+    utterance.voice = voice
+    utterance.lang = voice.lang || lang
   }
   utterance.onend = () => options?.onEnd?.()
   utterance.onerror = (event) => {
@@ -196,22 +207,17 @@ export function speakWord(
   const synth = window.speechSynthesis
   const restarting = synth.speaking || synth.pending
   if (restarting) synth.cancel()
-
-  // iOS only honors speech started in the tap, and an empty voice list is normal.
-  // Setting `lang` alone lets the system pick the voice from Settings.
-  if (usesDeviceVoiceSettings()) {
-    speakNow(word, lang, [], options)
-    return
-  }
+  if (synth.paused) synth.resume()
 
   const play = (voices: SpeechSynthesisVoice[]) => {
-    const start = () => speakNow(word, lang, voices.length > 0 ? voices : snapshotVoices(), options)
-    if (restarting) window.setTimeout(start, 60)
+    const start = () => speakNow(word, lang, voices.length > 0 ? voices : liveVoices(), options)
+    // iOS only honors speech started in the tap, so a mixed pack must switch voice immediately.
+    if (restarting && !usesDeviceVoiceSettings()) window.setTimeout(start, 60)
     else start()
   }
 
-  const current = snapshotVoices()
-  if (hasPremiumVoices(current) || voicesSettled) {
+  const current = liveVoices()
+  if (usesDeviceVoiceSettings() || hasPremiumVoices(current) || voicesSettled) {
     play(current)
     return
   }

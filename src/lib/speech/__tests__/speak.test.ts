@@ -95,7 +95,7 @@ describe('speech voices', () => {
     expect(pickDeviceVoice(loaded, 'fr-FR')?.name).toBe('Google français')
   })
 
-  it('speaks on iPhone during the tap and leaves the Settings voice in place', () => {
+  it('switches to each bite’s language on iPhone instead of keeping the previous voice', () => {
     const spoken: SpeechSynthesisUtterance[] = []
     class Utterance {
       text: string
@@ -108,16 +108,30 @@ describe('speech voices', () => {
         this.text = text
       }
     }
+    const french = {
+      name: 'Thomas',
+      lang: 'fr-FR',
+      localService: true,
+      voiceURI: 'com.apple.voice.compact.fr-FR.Thomas',
+      default: true,
+    } as SpeechSynthesisVoice
+    const japanese = {
+      name: 'Kyoko',
+      lang: 'ja-JP',
+      localService: true,
+      voiceURI: 'com.apple.voice.compact.ja-JP.Kyoko',
+      default: false,
+    } as SpeechSynthesisVoice
     vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
     vi.stubGlobal('speechSynthesis', {
       speaking: false,
       pending: false,
-      getVoices: () => [
-        { name: 'Thomas', lang: 'fr-FR', localService: true, voiceURI: 'com.apple.voice.compact.fr-FR.Thomas' },
-      ],
+      paused: false,
+      getVoices: () => [french, japanese],
       addEventListener: () => {},
       removeEventListener: () => {},
       cancel: () => {},
+      resume: () => {},
       speak: (utterance: SpeechSynthesisUtterance) => {
         spoken.push(utterance)
       },
@@ -129,10 +143,12 @@ describe('speech voices', () => {
     })
 
     speakWord('bonjour', { lang: 'fr-FR' })
+    speakWord('ねこ', { lang: 'ja-JP' })
 
-    expect(spoken).toHaveLength(1)
-    expect(spoken[0]?.lang).toBe('fr-FR')
-    expect(spoken[0]?.voice).toBeNull()
+    expect(spoken).toHaveLength(2)
+    expect(spoken[0]?.voice?.lang).toBe('fr-FR')
+    expect(spoken[1]?.voice?.lang).toBe('ja-JP')
+    expect(spoken[1]?.voice?.name).toBe('Kyoko')
   })
 
   it('treats an interrupted voice as finished instead of a playback error', () => {
