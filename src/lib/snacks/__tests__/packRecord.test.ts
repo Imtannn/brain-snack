@@ -115,6 +115,32 @@ describe('saved pack records', () => {
     expect(spoken.get('neko')).toBe('ja-JP')
   })
 
+  it('crunches a pack by dealing snacks in turn instead of one list after another', () => {
+    const words = (id: string, prompts: string[]) =>
+      snack(
+        id,
+        id,
+        prompts.map((prompt) => question(prompt, prompt)),
+      )
+    const pack = toSavedPack('pack-1', {
+      ownerId: 'user-a',
+      title: 'Mixed',
+      snackIds: ['fr', 'jp'],
+      createdAt: 4,
+    })
+    if (!pack) throw new Error('expected a pack')
+    const play = snackFromPack(pack, [
+      words('fr', ['un', 'deux', 'trois', 'quatre']),
+      words('jp', ['ichi', 'ni', 'san', 'yon']),
+    ])
+    const keys = play?.questions.map((item) => item.mixKey) ?? []
+    expect(keys.filter((key) => key === 'fr')).toHaveLength(4)
+    expect(keys.filter((key) => key === 'jp')).toHaveLength(4)
+    for (let index = 1; index < keys.length; index += 1) {
+      expect(keys[index]).not.toBe(keys[index - 1])
+    }
+  })
+
   it('builds a pack quiz from several saved lists that were never generated', () => {
     const notes = [
       snack('a', 'one', []),

@@ -55,10 +55,10 @@ export function questionsForPack(snacks: readonly SavedSnack[]): QuizQuestion[] 
   const leftoverNotes: VocabNote[] = []
   for (const snack of snacks) {
     if (snack.questions.length > 0) {
-      questions.push(...snack.questions.map((question) => freshQuestion(question, snack.speechLang)))
+      questions.push(...snack.questions.map((question) => freshQuestion(question, snack.speechLang, snack.id)))
       continue
     }
-    leftoverNotes.push(...notesFromPaste(snack.rawText, snack.speechLang))
+    leftoverNotes.push(...notesFromPaste(snack.rawText, snack.speechLang, snack.id))
   }
   if (leftoverNotes.length > 0) {
     questions.push(...buildMeaningQuiz(leftoverNotes).map((question) => freshQuestion(question, question.speechLang)))
@@ -105,22 +105,23 @@ function sharedSpeechLang(members: readonly SavedSnack[]): SpeechLang | undefine
   return [...langs][0]
 }
 
-function notesFromPaste(text: string, speechLang?: SpeechLang): VocabNote[] {
+function notesFromPaste(text: string, speechLang?: SpeechLang, mixKey?: string): VocabNote[] {
   const notes: VocabNote[] = []
   for (const note of parseVocabularyPaste(text).notes) {
     const word = note.word.trim()
     const definition = note.definition.trim()
     if (!word || !definition) continue
-    notes.push({ id: uid('note'), word, definition, context: '', speechLang })
+    notes.push({ id: uid('note'), word, definition, context: '', speechLang, mixKey })
   }
   return notes
 }
 
-function freshQuestion(question: QuizQuestion, speechLang?: SpeechLang): QuizQuestion {
+function freshQuestion(question: QuizQuestion, speechLang?: SpeechLang, mixKey?: string): QuizQuestion {
   return {
     ...question,
     id: uid('q'),
     speechLang: speechLang ?? question.speechLang,
+    mixKey: mixKey ?? question.mixKey,
     choices: question.choices.map((choice) => ({ ...choice, id: uid('c') })),
   }
 }

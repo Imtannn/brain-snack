@@ -29,10 +29,55 @@ export function shuffleQuestions(
   questions: readonly QuizQuestion[],
   random: () => number = randomUnit,
 ): QuizQuestion[] {
-  return shuffle(questions, random).map((question) => ({
+  return spreadSnacks(questions, random).map((question) => ({
     ...question,
     choices: shuffle(question.choices, random),
   }))
+}
+
+/**
+ * Deal bites across snacks. A plain shuffle still leaves a long list in a clump;
+ * this never repeats a snack while another snack still has words, and a longer
+ * list is spread through the whole pack instead of dumped at the end.
+ */
+function spreadSnacks(questions: readonly QuizQuestion[], random: () => number): QuizQuestion[] {
+  const decks = new Map<string, QuizQuestion[]>()
+  for (const question of questions) {
+    const key = question.mixKey ?? ''
+    const deck = decks.get(key)
+    if (deck) deck.push(question)
+    else decks.set(key, [question])
+  }
+  const named = [...decks.keys()].filter((key) => key !== '')
+  if (named.length < 2) return shuffle(questions, random)
+
+  const piles = named.map((key) => shuffle(decks.get(key) ?? [], random))
+  const loose = decks.get('')
+  if (loose?.length) piles.push(shuffle(loose, random))
+
+  const mixed: QuizQuestion[] = []
+  let last = ''
+  while (piles.some((pile) => pile.length > 0)) {
+    const open = piles.filter((pile) => pile.length > 0)
+    const varied = open.filter((pile) => (pile[0]?.mixKey ?? '') !== last)
+    const pool = varied.length > 0 ? varied : open
+    const next = drawPile(pool, random).shift()
+    if (!next) break
+    mixed.push(next)
+    last = next.mixKey ?? ''
+  }
+  return mixed
+}
+
+function drawPile(piles: QuizQuestion[][], random: () => number): QuizQuestion[] {
+  let total = 0
+  for (const pile of piles) total += pile.length
+  let ticket = random() * total
+  for (const pile of piles) {
+    ticket -= pile.length
+    if (ticket < 0) return pile
+  }
+  return piles[piles.length - 1] ?? []
 }
 
 /** Word prompt, four English meanings, distractors taken only from the pasted list. */
@@ -119,6 +164,7 @@ function buildQuestion(
     choices,
     explanation: buildExplanation(note, distractors),
     speechLang: note.speechLang,
+    mixKey: note.mixKey,
   }
 }
 

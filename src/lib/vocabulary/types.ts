@@ -6,6 +6,8 @@ export type VocabNote = {
   definition: string
   context: string
   speechLang?: SpeechLang
+  /** Snack this word came from, so a pack can deal bites across lists. */
+  mixKey?: string
 }
 
 export type ParsedNote = {
@@ -43,6 +45,8 @@ export type QuizQuestion = {
   explanation: QuizExplanation
   /** Language of this bite. A mixed pack keeps one language per snack. */
   speechLang?: SpeechLang
+  /** Snack this bite came from. Pack crunches deal these apart. */
+  mixKey?: string
 }
 
 export type RevealReason = 'correct' | 'wrong' | 'timeout'

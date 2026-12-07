@@ -112,4 +112,36 @@ describe('shuffleQuestions', () => {
     expect([...first].sort()).toEqual(original.map((question) => question.id).sort())
     expect(first).not.toEqual(second)
   })
+
+  it('deals a pack so bites from different snacks take turns', () => {
+    const deck = (mixKey: string, count: number) =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `${mixKey}-${index}`,
+        noteId: `${mixKey}-${index}`,
+        promptLabel: 'Word',
+        prompt: `${mixKey}-${index}`,
+        correctLabel: 'meaning',
+        choices: [
+          { id: `${mixKey}-${index}-a`, label: 'meaning', correct: true },
+          { id: `${mixKey}-${index}-b`, label: 'other', correct: false },
+        ],
+        explanation: { summary: 'means meaning.', usage: '', contrasts: [] },
+        mixKey,
+      }))
+    const original = [...deck('french', 6), ...deck('japanese', 2), ...deck('german', 2)]
+    for (const seed of [1, 2, 4, 7, 11]) {
+      const mixed = shuffleQuestions(original, createSeededRandom(seed))
+      const keys = mixed.map((question) => question.mixKey)
+      expect(keys.filter((key) => key === 'french')).toHaveLength(6)
+      let last = ''
+      let othersLeft = 4
+      for (const key of keys) {
+        if (othersLeft > 0) expect(key).not.toBe(last)
+        if (key !== 'french') othersLeft -= 1
+        last = key ?? ''
+      }
+      expect(keys.indexOf('japanese')).toBeLessThan(6)
+      expect(keys.indexOf('german')).toBeLessThan(6)
+    }
+  })
 })
