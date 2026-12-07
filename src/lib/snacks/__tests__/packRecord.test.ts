@@ -91,7 +91,28 @@ describe('saved pack records', () => {
     expect(play?.questions).toHaveLength(2)
     expect(play?.questions.map((item) => item.prompt).sort()).toEqual(['aller', 'avoir'])
     expect(play?.speechLang).toBe('fr-FR')
+    expect(play?.questions.every((item) => item.speechLang === 'fr-FR')).toBe(true)
     expect(snackFromPack(pack, [])).toBeNull()
+  })
+
+  it('keeps each snack’s language when a pack mixes them', () => {
+    const french = snack('bonjour', 'hello', [question('bonjour', 'hello')])
+    const japanese = {
+      ...snack('neko', 'cat', [question('neko', 'cat')]),
+      speechLang: 'ja-JP' as const,
+    }
+    const pack = toSavedPack('pack-1', {
+      ownerId: 'user-a',
+      title: 'Mixed',
+      snackIds: ['bonjour', 'neko'],
+      createdAt: 4,
+    })
+    if (!pack) throw new Error('expected a pack')
+    const play = snackFromPack(pack, [french, japanese])
+    expect(play?.speechLang).toBeUndefined()
+    const spoken = new Map(play?.questions.map((item) => [item.prompt, item.speechLang]))
+    expect(spoken.get('bonjour')).toBe('fr-FR')
+    expect(spoken.get('neko')).toBe('ja-JP')
   })
 
   it('builds a pack quiz from several saved lists that were never generated', () => {

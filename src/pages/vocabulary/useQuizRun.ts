@@ -77,7 +77,7 @@ export function useQuizRun(
   canUseSmartAnswers: boolean,
   onBuilt: (questions: readonly QuizQuestion[], model: string | null) => void,
   onReady: () => void,
-  onBite: (prompt: string) => void = () => {},
+  onBite: (prompt: string, speechLang?: string) => void = () => {},
 ) {
   const opening = useRef<{ phase: VocabPhase; error: string } | null>(null)
   if (!opening.current) opening.current = initialPhase(restudySnack)
@@ -96,8 +96,8 @@ export function useQuizRun(
   onBiteRef.current = onBite
 
   function announce(questions: readonly QuizQuestion[]) {
-    const prompt = questions[0]?.prompt
-    if (prompt) onBiteRef.current(prompt)
+    const first = questions[0]
+    if (first?.prompt) onBiteRef.current(first.prompt, first.speechLang)
   }
 
   function startLocalQuiz(seconds: number) {

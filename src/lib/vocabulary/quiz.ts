@@ -118,6 +118,7 @@ function buildQuestion(
     correctLabel,
     choices,
     explanation: buildExplanation(note, distractors),
+    speechLang: note.speechLang,
   }
 }
 

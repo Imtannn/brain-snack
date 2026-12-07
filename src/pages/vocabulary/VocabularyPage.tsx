@@ -44,11 +44,11 @@ export function VocabularyPage({
     canUseSmartAnswers,
     (questions, model) => rememberRef.current(questions, model),
     () => readyRef.current(),
-    (prompt) => {
+    (prompt, biteLang) => {
       if (!autoHearRef.current) return
       markBiteSpoken()
       try {
-        speakWord(prompt, { lang })
+        speakWord(prompt, { lang: biteLang || lang })
       } catch {
         // The bite still starts when this browser cannot speak.
       }
@@ -275,10 +275,10 @@ function WordReview({
   const [hearError, setHearError] = useState('')
   if (questions.length === 0) return null
 
-  function hear(text: string) {
+  function hear(text: string, biteLang: string) {
     try {
       speakWord(text, {
-        lang: speechLang,
+        lang: biteLang,
         onError: (message) => setHearError(message),
       })
       setHearError('')
@@ -303,7 +303,7 @@ function WordReview({
                 type="button"
                 className="vocab-review__item"
                 aria-label={`${question.prompt}. Hear word`}
-                onClick={() => hear(question.prompt)}
+                onClick={() => hear(question.prompt, question.speechLang || speechLang)}
               >
                 <span className="vocab-review__word">{question.prompt}</span>
                 <span className="vocab-review__meaning">{question.correctLabel}</span>

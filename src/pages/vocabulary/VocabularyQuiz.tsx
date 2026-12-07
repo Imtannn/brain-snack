@@ -71,7 +71,7 @@ export function VocabularyQuiz({
     if (autoHearRef.current && next) {
       markBiteSpoken()
       try {
-        speakWord(next.prompt, { lang })
+        speakWord(next.prompt, { lang: next.speechLang || lang })
       } catch {
         // The next bite still appears when speech is unavailable.
       }
@@ -104,7 +104,7 @@ export function VocabularyQuiz({
     if (takeBiteSpoken()) return
     if (!autoHearRef.current) return
     try {
-      speakWord(question.prompt, { lang })
+      speakWord(question.prompt, { lang: question.speechLang || lang })
     } catch {
       // A browser that blocks speech still shows the bite.
     }
@@ -155,7 +155,7 @@ export function VocabularyQuiz({
         <p className="ds-eyebrow" style={{ color: 'var(--melon)', fontWeight: 800 }}>Choose the English meaning</p>
         <div className="vocab-prompt-row">
           <h2 className={question.prompt.length > 80 ? 'vocab-prompt is-long' : 'vocab-prompt'}>{question.prompt}</h2>
-          <HearButton text={question.prompt} lang={lang} />
+          <HearButton text={question.prompt} lang={question.speechLang || lang} />
         </div>
       </div>
 
@@ -320,7 +320,7 @@ function Reveal({
       <p className="ds-eyebrow">{heading}</p>
       <p className="ds-body" style={{ fontWeight: 600 }}>{lead}</p>
       <MarkdownText text={question.explanation.summary} className="ds-body" />
-      <HearButton text={question.prompt} lang={speechLang} />
+      <HearButton text={question.prompt} lang={question.speechLang || speechLang} />
     </Surface>
   )
 }

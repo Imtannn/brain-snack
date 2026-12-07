@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { act } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { QuizQuestion } from '../../../lib/vocabulary/types'
+import { resetSpeechEngineForTests } from '../../../lib/speech/speak'
 import { VocabularyQuiz } from '../VocabularyQuiz'
 
 const questions: QuizQuestion[] = [
@@ -47,6 +48,8 @@ const questions: QuizQuestion[] = [
 describe('VocabularyQuiz', () => {
   afterEach(() => {
     vi.useRealTimers()
+    vi.unstubAllGlobals()
+    resetSpeechEngineForTests()
   })
 
   it('shows the correct answer and a detailed explanation when the choice is wrong', () => {
@@ -144,6 +147,45 @@ describe('VocabularyQuiz', () => {
     fireEvent.click(screen.getByRole('button', { name: 'See results' }))
     expect(onFinish).toHaveBeenCalledOnce()
     expect(onFinish.mock.calls[0]?.[0]).toHaveLength(3)
+  })
+
+  it('hears a bite in that bite’s language', () => {
+    const spoken: string[] = []
+    vi.stubGlobal(
+      'SpeechSynthesisUtterance',
+      class {
+        text: string
+        lang = ''
+        rate = 1
+        voice: { lang: string } | null = null
+        onend: (() => void) | null = null
+        onerror: (() => void) | null = null
+        constructor(text: string) {
+          this.text = text
+        }
+      },
+    )
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      getVoices: () => [
+        { name: 'Google 日本語', lang: 'ja-JP', localService: false, voiceURI: 'ja' },
+        { name: 'Google français', lang: 'fr-FR', localService: false, voiceURI: 'fr' },
+      ],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {},
+      speak: (utterance: { lang: string }) => {
+        spoken.push(utterance.lang)
+      },
+    })
+    const bank = [
+      { ...questions[0]!, speechLang: 'ja-JP' as const },
+      { ...questions[1]!, speechLang: 'fr-FR' as const },
+    ]
+    render(<VocabularyQuiz questions={bank} seconds={30} lang="en-US" onFinish={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Hear word' }))
+    expect(spoken).toEqual(['ja-JP'])
   })
 
   it('shows the explanation when the timer reaches zero', () => {

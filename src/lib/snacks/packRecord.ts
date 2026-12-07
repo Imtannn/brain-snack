@@ -3,6 +3,7 @@ import { DEFAULT_SECONDS } from '../vocabulary/constants'
 import { parseVocabularyPaste } from '../vocabulary/parseNotes'
 import { buildMeaningQuiz, shuffleQuestions } from '../vocabulary/quiz'
 import type { QuizQuestion, VocabNote } from '../vocabulary/types'
+import type { SpeechLang } from '../speech/speechLang'
 import type { SavedSnack } from './snackRecord'
 
 export type SavedPack = {
@@ -54,13 +55,13 @@ export function questionsForPack(snacks: readonly SavedSnack[]): QuizQuestion[] 
   const leftoverNotes: VocabNote[] = []
   for (const snack of snacks) {
     if (snack.questions.length > 0) {
-      questions.push(...snack.questions.map(freshQuestion))
+      questions.push(...snack.questions.map((question) => freshQuestion(question, snack.speechLang)))
       continue
     }
-    leftoverNotes.push(...notesFromPaste(snack.rawText))
+    leftoverNotes.push(...notesFromPaste(snack.rawText, snack.speechLang))
   }
   if (leftoverNotes.length > 0) {
-    questions.push(...buildMeaningQuiz(leftoverNotes).map(freshQuestion))
+    questions.push(...buildMeaningQuiz(leftoverNotes).map((question) => freshQuestion(question, question.speechLang)))
   }
   return questions
 }
@@ -70,7 +71,7 @@ export function snackFromPack(pack: SavedPack, snacks: readonly SavedSnack[]): S
   const questions = questionsForPack(members)
   if (questions.length === 0) return null
   const seconds = members.reduce((max, snack) => Math.max(max, snack.seconds), DEFAULT_SECONDS)
-  const speechLang = members.find((snack) => snack.speechLang)?.speechLang
+  const speechLang = sharedSpeechLang(members)
   const rawText = members.map((snack) => snack.rawText.trim()).filter(Boolean).join('\n\n')
   return {
     id: `pack-play-${pack.id}`,
@@ -98,21 +99,28 @@ function uniqueIds(value: unknown): string[] {
   return ids
 }
 
-function notesFromPaste(text: string): VocabNote[] {
+function sharedSpeechLang(members: readonly SavedSnack[]): SpeechLang | undefined {
+  const langs = new Set(members.map((snack) => snack.speechLang).filter((lang): lang is SpeechLang => Boolean(lang)))
+  if (langs.size !== 1) return undefined
+  return [...langs][0]
+}
+
+function notesFromPaste(text: string, speechLang?: SpeechLang): VocabNote[] {
   const notes: VocabNote[] = []
   for (const note of parseVocabularyPaste(text).notes) {
     const word = note.word.trim()
     const definition = note.definition.trim()
     if (!word || !definition) continue
-    notes.push({ id: uid('note'), word, definition, context: '' })
+    notes.push({ id: uid('note'), word, definition, context: '', speechLang })
   }
   return notes
 }
 
-function freshQuestion(question: QuizQuestion): QuizQuestion {
+function freshQuestion(question: QuizQuestion, speechLang?: SpeechLang): QuizQuestion {
   return {
     ...question,
     id: uid('q'),
+    speechLang: speechLang ?? question.speechLang,
     choices: question.choices.map((choice) => ({ ...choice, id: uid('c') })),
   }
 }

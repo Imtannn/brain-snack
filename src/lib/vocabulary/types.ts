@@ -1,8 +1,11 @@
+import type { SpeechLang } from '../speech/speechLang'
+
 export type VocabNote = {
   id: string
   word: string
   definition: string
   context: string
+  speechLang?: SpeechLang
 }
 
 export type ParsedNote = {
@@ -38,6 +41,8 @@ export type QuizQuestion = {
   correctLabel: string
   choices: QuizChoice[]
   explanation: QuizExplanation
+  /** Language of this bite. A mixed pack keeps one language per snack. */
+  speechLang?: SpeechLang
 }
 
 export type RevealReason = 'correct' | 'wrong' | 'timeout'
