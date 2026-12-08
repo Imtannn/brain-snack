@@ -19,7 +19,7 @@ import {
 import { AUTO_FORWARD_MAX_SECONDS, AUTO_FORWARD_MIN_SECONDS } from '../../lib/vocabulary/constants'
 import { readAutoHear, writeAutoHear } from '../../lib/vocabulary/autoHear'
 import { VocabChrome } from './VocabChrome'
-import { VocabularyInput } from './VocabularyInput'
+import { PackChoiceFields, VocabularyInput } from './VocabularyInput'
 import { VocabularyQuiz } from './VocabularyQuiz'
 import { useQuizRun } from './useQuizRun'
 import { useSnackSave } from './useSnackSave'
@@ -118,6 +118,17 @@ export function VocabularyPage({
             }}
             onOpenSave={save.openSave}
             onSave={() => void save.saveList()}
+            packs={save.packs}
+            packChoice={save.packChoice}
+            newPackTitle={save.newPackTitle}
+            onPackChoice={(value) => {
+              save.setPackChoice(value)
+              save.setSaveError('')
+            }}
+            onNewPackTitle={(value) => {
+              save.setNewPackTitle(value)
+              save.setSaveError('')
+            }}
             onPaste={(value) => {
               quiz.setPaste(value)
               quiz.setError('')
@@ -256,6 +267,17 @@ export function VocabularyPage({
             saved={save.saved}
             saveError={save.saveError}
             onSave={() => void save.saveCurrent()}
+            packs={save.packs}
+            packChoice={save.packChoice}
+            newPackTitle={save.newPackTitle}
+            onPackChoice={(value) => {
+              save.setPackChoice(value)
+              save.setSaveError('')
+            }}
+            onNewPackTitle={(value) => {
+              save.setNewPackTitle(value)
+              save.setSaveError('')
+            }}
           />
         </>
       ) : null}
@@ -341,6 +363,11 @@ function Finished({
   saved,
   saveError,
   onSave,
+  packs,
+  packChoice,
+  newPackTitle,
+  onPackChoice,
+  onNewPackTitle,
 }: {
   questions: readonly QuizQuestion[]
   answers: readonly AnswerRecord[]
@@ -357,6 +384,11 @@ function Finished({
   saved: boolean
   saveError: string
   onSave: () => void
+  packs: readonly { id: string; title: string }[]
+  packChoice: string
+  newPackTitle: string
+  onPackChoice: (value: string) => void
+  onNewPackTitle: (value: string) => void
 }) {
   const missed = questions.filter((question) =>
     answers.some((answer) => answer.questionId === question.id && !answer.correct),
@@ -394,6 +426,14 @@ function Finished({
             placeholder="French Café Words"
             disabled={saving}
             onChange={(event) => onTitle(event.target.value)}
+          />
+          <PackChoiceFields
+            packs={packs}
+            packChoice={packChoice}
+            onPackChoice={onPackChoice}
+            newPackTitle={newPackTitle}
+            onNewPackTitle={onNewPackTitle}
+            disabled={saving}
           />
           <Button onClick={onSave} size="lg" block className="btn-pop" disabled={saving} aria-busy={saving || undefined}>
             {saving ? 'Saving…' : 'Save Snack'}

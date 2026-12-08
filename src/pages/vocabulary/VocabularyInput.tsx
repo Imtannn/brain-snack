@@ -7,6 +7,57 @@ import {
 import { isSpeechLang, SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import { Button, Stack, Switch, TextArea, TextField } from '@shared/ui'
 
+export function PackChoiceFields({
+  packs,
+  packChoice,
+  onPackChoice,
+  newPackTitle,
+  onNewPackTitle,
+  disabled = false,
+}: {
+  packs: readonly { id: string; title: string }[]
+  packChoice: string
+  onPackChoice: (value: string) => void
+  newPackTitle: string
+  onNewPackTitle: (value: string) => void
+  disabled?: boolean
+}) {
+  return (
+    <>
+      <label className="ds-field vocab-lang-field">
+        <span className="ds-field__label">Add to pack</span>
+        <span className="ds-field__box">
+          <select
+            aria-label="Add to pack"
+            className="ds-field__control"
+            value={packChoice}
+            disabled={disabled}
+            onChange={(event) => onPackChoice(event.target.value)}
+          >
+            <option value="">No pack</option>
+            {packs.map((pack) => (
+              <option key={pack.id} value={pack.id}>
+                {pack.title}
+              </option>
+            ))}
+            <option value="new">New pack…</option>
+          </select>
+        </span>
+      </label>
+      {packChoice === 'new' ? (
+        <TextField
+          label="Pack name"
+          value={newPackTitle}
+          placeholder="French verbs"
+          disabled={disabled}
+          autoComplete="off"
+          onChange={(event) => onNewPackTitle(event.target.value)}
+        />
+      ) : null}
+    </>
+  )
+}
+
 const SAMPLE_SNACK = [
   "l'éclair: flash of lightning (literally lightning speed, like the pastry)",
   'le papillon: butterfly fluttering in the garden',
@@ -40,6 +91,11 @@ export function VocabularyInput({
   saveError = '',
   speechLang,
   onSpeechLang,
+  packs = [],
+  packChoice = '',
+  onPackChoice,
+  newPackTitle = '',
+  onNewPackTitle,
 }: {
   paste: string
   secondsText: string
@@ -64,6 +120,11 @@ export function VocabularyInput({
   saveError?: string
   speechLang: SpeechLang
   onSpeechLang: (lang: SpeechLang) => void
+  packs?: readonly { id: string; title: string }[]
+  packChoice?: string
+  onPackChoice?: (value: string) => void
+  newPackTitle?: string
+  onNewPackTitle?: (value: string) => void
 }) {
   return (
     <form
@@ -172,13 +233,23 @@ export function VocabularyInput({
         {canSave ? (
           <div className="vocab-save-inline">
             {saveOpen ? (
-              <TextField
-                label="Snack name"
-                value={saveTitle}
-                placeholder="French Café Words"
-                disabled={busy || saving || saved}
-                onChange={(event) => onSaveTitle?.(event.target.value)}
-              />
+              <>
+                <TextField
+                  label="Snack name"
+                  value={saveTitle}
+                  placeholder="French Café Words"
+                  disabled={busy || saving || saved}
+                  onChange={(event) => onSaveTitle?.(event.target.value)}
+                />
+                <PackChoiceFields
+                  packs={packs}
+                  packChoice={packChoice}
+                  onPackChoice={(value) => onPackChoice?.(value)}
+                  newPackTitle={newPackTitle}
+                  onNewPackTitle={(value) => onNewPackTitle?.(value)}
+                  disabled={busy || saving || saved}
+                />
+              </>
             ) : null}
             <div className="vocab-proceed-row">
               <Button

@@ -441,6 +441,13 @@
   transform: scale(1.02);
 }
 
+.vocab-quick-btn.is-on {
+  background: var(--ink);
+  color: var(--bg-elevated);
+  border-style: solid;
+  border-color: var(--ink);
+}
+
 /* Inputs & Form */
 .vocab-paste {
   min-height: calc(var(--space-8) * 7);
@@ -1163,6 +1170,32 @@
   gap: var(--space-3);
 }
 
+.vocab-pack-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.vocab-pack-time__label {
+  font-size: var(--text-sm);
+  font-weight: 800;
+  color: var(--ink-soft);
+}
+
+.vocab-pack-time__input {
+  width: 4.75rem;
+  box-sizing: border-box;
+  padding: 0.35rem 0.6rem;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
 .vocab-pack__head .vocab-snack__copy {
   flex: 1 1 10rem;
 }
@@ -1429,6 +1462,11 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+  }
+
+  .vocab-pack-time__input,
+  .vocab-vault-search {
+    font-size: 16px;
   }
 
   .vocab-line__meta {

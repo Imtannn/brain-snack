@@ -3,12 +3,15 @@ import { Button, Menu, MenuItem, Modal, Stack, TextField } from '@shared/ui'
 import {
   dropSnackFromPacks,
   packMembers,
+  secondsForPack,
   snackFromPack,
   unfiledSnacks,
   type SavedPack,
 } from '../../lib/snacks/packRecord'
 import type { SavedSnack } from '../../lib/snacks/snackRecord'
 import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
+import { MAX_SECONDS, MIN_SECONDS } from '../../lib/vocabulary/constants'
+import { clampQuizSeconds } from '../../lib/vocabulary/quiz'
 import {
   deletePack,
   deleteSnack,
@@ -41,6 +44,7 @@ export function SavedSnacks({
   const [openIds, setOpenIds] = useState<string[]>([])
   const [menuKey, setMenuKey] = useState<string | null>(null)
   const [lastCrunch, setLastCrunch] = useState<LastCrunch | null>(() => readLastCrunch())
+  const [packSecondsText, setPackSecondsText] = useState<Record<string, string>>(readPackSeconds)
   const editingRef = useRef(editing)
   const editorRef = useRef(editor)
   editingRef.current = editing
@@ -165,8 +169,22 @@ export function SavedSnacks({
     onRestudy(snack)
   }
 
+  function setPackTime(id: string, value: string) {
+    setPackSecondsText((current) => {
+      const next = { ...current, [id]: value }
+      writePackSeconds(next)
+      return next
+    })
+  }
+
   function crunchPack(pack: SavedPack) {
-    const play = snackFromPack(pack, snacks)
+    const members = packMembers(pack, snacks)
+    const typed = packSecondsText[pack.id]?.trim() ?? ''
+    const parsed = Number(typed)
+    const seconds =
+      typed === '' || !Number.isFinite(parsed) ? secondsForPack(members) : clampQuizSeconds(parsed)
+    setPackTime(pack.id, String(seconds))
+    const play = snackFromPack(pack, snacks, seconds)
     if (!play) {
       setError('Add a snack with questions before crunching this pack.')
       return
@@ -377,6 +395,11 @@ export function SavedSnacks({
                   </div>
                 </div>
               )}
+              <PackTime
+                title={pack.title}
+                value={packSecondsText[pack.id] ?? String(secondsForPack(members))}
+                onChange={(value) => setPackTime(pack.id, value)}
+              />
               {open ? (
                 <ul className="vocab-pack__snacks">
                   {shown.map((snack) => (
@@ -469,8 +492,19 @@ function PackEditorModal({
   onToggle: (id: string) => void
   onSave: () => void
 }) {
+  const openId = editor ? (editor.mode === 'add' ? `add:${editor.packId}` : 'create') : ''
+  const [snackQuery, setSnackQuery] = useState('')
+  const [seen, setSeen] = useState(openId)
+  if (seen !== openId) {
+    setSeen(openId)
+    setSnackQuery('')
+  }
   if (!editor) return null
   const creating = editor.mode === 'create'
+  const needle = snackQuery.trim().toLowerCase()
+  const shown = needle
+    ? editor.choices.filter((snack) => snack.title.toLowerCase().includes(needle))
+    : editor.choices
   return (
     <Modal
       open
@@ -499,7 +533,24 @@ function PackEditorModal({
           {editor.choices.length > 0 ? (
             <fieldset className="vocab-pack-picks">
               <legend className="ds-field__label">Snacks</legend>
-              {editor.choices.map((snack) => (
+              <input
+                type="search"
+                className="vocab-vault-search"
+                placeholder="Search snacks"
+                aria-label="Search snacks to add"
+                value={snackQuery}
+                onChange={(event) => setSnackQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') event.preventDefault()
+                }}
+              />
+              {editor.selected.length > 0 ? (
+                <p className="ds-subtitle">
+                  {editor.selected.length} selected
+                </p>
+              ) : null}
+              {shown.length === 0 ? <p className="ds-subtitle">No snacks match that search.</p> : null}
+              {shown.map((snack) => (
                 <label key={snack.id} className="vocab-pack-pick">
                   <input
                     type="checkbox"
@@ -530,6 +581,45 @@ function PackEditorModal({
         </Stack>
       </form>
     </Modal>
+  )
+}
+
+function PackTime({
+  title,
+  value,
+  onChange,
+}: {
+  title: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  const current = Number(value)
+  return (
+    <div className="vocab-pack-time">
+      <span className="vocab-pack-time__label">Per word</span>
+      <div className="vocab-timer-presets">
+        {['8', '12', '20'].map((preset) => (
+          <button
+            key={preset}
+            type="button"
+            className={current === Number(preset) ? 'vocab-quick-btn is-on' : 'vocab-quick-btn'}
+            onClick={() => onChange(preset)}
+          >
+            {preset}s
+          </button>
+        ))}
+      </div>
+      <input
+        type="number"
+        inputMode="numeric"
+        className="vocab-pack-time__input"
+        aria-label={`Seconds per word in ${title}`}
+        min={MIN_SECONDS}
+        max={MAX_SECONDS}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </div>
   )
 }
 
@@ -780,6 +870,31 @@ function RenameForm({
 type LastCrunch = { kind: 'snack' | 'pack'; id: string }
 
 const LAST_CRUNCH_KEY = 'brain-snack.lastCrunch'
+const PACK_SECONDS_KEY = 'brain-snack.packSeconds'
+
+function readPackSeconds(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(PACK_SECONDS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object') return {}
+    const next: Record<string, string> = {}
+    for (const [id, value] of Object.entries(parsed)) {
+      if (typeof value === 'string' || typeof value === 'number') next[id] = String(value)
+    }
+    return next
+  } catch {
+    return {}
+  }
+}
+
+function writePackSeconds(value: Record<string, string>): void {
+  try {
+    localStorage.setItem(PACK_SECONDS_KEY, JSON.stringify(value))
+  } catch {
+    // The time still applies to this crunch.
+  }
+}
 
 function readLastCrunch(): LastCrunch | null {
   try {

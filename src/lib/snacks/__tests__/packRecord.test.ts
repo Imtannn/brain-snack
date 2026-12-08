@@ -90,6 +90,8 @@ describe('saved pack records', () => {
     expect(play?.id).toBe('pack-play-pack-1')
     expect(play?.questions).toHaveLength(2)
     expect(play?.questions.map((item) => item.prompt).sort()).toEqual(['aller', 'avoir'])
+    expect(play?.seconds).toBe(12)
+    expect(snackFromPack(pack, [aller, avoir], 8)?.seconds).toBe(8)
     expect(play?.speechLang).toBe('fr-FR')
     expect(play?.questions.every((item) => item.speechLang === 'fr-FR')).toBe(true)
     expect(snackFromPack(pack, [])).toBeNull()

@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { AuthUser } from '../../lib/auth/AuthProvider'
-import { saveSnack, snackErrorMessage, updateSnack } from '../../lib/snacks/store'
+import type { SavedPack } from '../../lib/snacks/packRecord'
+import { listPacks, savePack, saveSnack, snackErrorMessage, updatePack, updateSnack } from '../../lib/snacks/store'
 import { snackTitle, type SavedSnack } from '../../lib/snacks/snackRecord'
 import { useSpeechLang } from '../../lib/speech/SpeechLangProvider'
 import { clampQuizSeconds } from '../../lib/vocabulary/quiz'
@@ -46,7 +47,25 @@ export function useSnackSave({
   const [attachQuestions, setAttachQuestions] = useState(
     Boolean(restudySnack && restudySnack.questions.length === 0),
   )
+  const [packs, setPacks] = useState<SavedPack[]>([])
+  const [packChoice, setPackChoice] = useState('')
+  const [newPackTitle, setNewPackTitle] = useState('')
   const { lang } = useSpeechLang()
+
+  useEffect(() => {
+    if (!user) return
+    let active = true
+    void listPacks(user.uid)
+      .then((next) => {
+        if (active) setPacks(next)
+      })
+      .catch(() => {
+        // Saving still works. The pack list stays empty until the next open.
+      })
+    return () => {
+      active = false
+    }
+  }, [user])
 
   function rememberQuestions(questions: readonly QuizQuestion[], model: string | null) {
     if (!user || !savedId || !attachQuestions || questions.length === 0) return
@@ -77,31 +96,62 @@ export function useSnackSave({
     setSaveOpen(true)
     setSaveError('')
     setError('')
+    if (user) {
+      void listPacks(user.uid)
+        .then(setPacks)
+        .catch(() => {
+          // The last list stays on screen.
+        })
+    }
   }
 
-  async function saveList() {
-    if (!user || saving || saved) return
-    const text = paste.trim()
-    if (!text) {
-      setError('Paste a list, notes, or a topic before saving.')
+  function packReady(): boolean {
+    if (packChoice === 'new' && !newPackTitle.trim()) {
+      setSaveError('Name the pack before saving.')
+      return false
+    }
+    if (packChoice && packChoice !== 'new' && !packs.some((pack) => pack.id === packChoice)) {
+      setSaveError('That pack is no longer in your vault.')
+      return false
+    }
+    return true
+  }
+
+  async function fileSnack(userId: string, snackId: string): Promise<void> {
+    if (!packChoice) return
+    if (packChoice === 'new') {
+      const title = newPackTitle.trim()
+      const id = await savePack(userId, title, [snackId])
+      setPacks((current) => [
+        { id, ownerId: userId, title, snackIds: [snackId], createdAt: Date.now() },
+        ...current.filter((pack) => pack.id !== id),
+      ])
+      setPackChoice(id)
+      setNewPackTitle('')
       return
     }
-    const title = saveTitle.trim() || snackTitle(text)
+    const pack = packs.find((item) => item.id === packChoice)
+    if (!pack) throw new Error('That pack is no longer in your vault.')
+    if (pack.snackIds.includes(snackId)) return
+    const snackIds = [...pack.snackIds, snackId]
+    await updatePack(userId, pack.id, { snackIds })
+    setPacks((current) => current.map((item) => (item.id === pack.id ? { ...item, snackIds } : item)))
+  }
+
+  async function storeSnack(draft: Parameters<typeof saveSnack>[1], attach: boolean) {
+    if (!user || saving || saved) return
+    if (!packReady()) return
     setSaving(true)
     setSaveError('')
     try {
-      const id = await saveSnack(user.uid, {
-        title,
-        rawText: text,
-        seconds: clampQuizSeconds(Number(secondsText)),
-        questions: [],
-        model: null,
-        smartAnswers: Boolean(canUseSmartAnswers && smartAnswers),
-        speechLang: lang,
-      })
+      const id = savedId ?? (await saveSnack(user.uid, draft))
       setSavedId(id)
-      setAttachQuestions(true)
-      setSaveTitle(title)
+      if (attach) setAttachQuestions(true)
+      try {
+        await fileSnack(user.uid, id)
+      } catch (err) {
+        throw new Error(`The snack is saved. ${snackErrorMessage(err)}`)
+      }
       setSaved(true)
       setSaveOpen(false)
     } catch (err) {
@@ -111,17 +161,37 @@ export function useSnackSave({
     }
   }
 
+  async function saveList() {
+    const text = paste.trim()
+    if (!text) {
+      setError('Paste a list, notes, or a topic before saving.')
+      return
+    }
+    const title = saveTitle.trim() || snackTitle(text)
+    setSaveTitle(title)
+    await storeSnack(
+      {
+        title,
+        rawText: text,
+        seconds: clampQuizSeconds(Number(secondsText)),
+        questions: [],
+        model: null,
+        smartAnswers: Boolean(canUseSmartAnswers && smartAnswers),
+        speechLang: lang,
+      },
+      true,
+    )
+  }
+
   async function saveCurrent() {
-    if (!user || phase.kind !== 'done' || saving || saved) return
+    if (phase.kind !== 'done') return
     const title = saveTitle.trim()
     if (!title) {
       setSaveError('Name this snack before saving.')
       return
     }
-    setSaving(true)
-    setSaveError('')
-    try {
-      await saveSnack(user.uid, {
+    await storeSnack(
+      {
         title,
         rawText: phase.rawText,
         seconds: phase.seconds,
@@ -129,13 +199,9 @@ export function useSnackSave({
         model: phase.model,
         smartAnswers: false,
         speechLang: lang,
-      })
-      setSaved(true)
-    } catch (err) {
-      setSaveError(snackErrorMessage(err))
-    } finally {
-      setSaving(false)
-    }
+      },
+      false,
+    )
   }
 
   return {
@@ -144,8 +210,13 @@ export function useSnackSave({
     saveTitle,
     saveError,
     saveOpen,
+    packs,
+    packChoice,
+    newPackTitle,
     setSaveTitle,
     setSaveError,
+    setPackChoice,
+    setNewPackTitle,
     rememberQuestions,
     detach,
     openSave,

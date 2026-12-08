@@ -1,7 +1,7 @@
 import { uid } from '../core/uid'
 import { DEFAULT_SECONDS } from '../vocabulary/constants'
 import { parseVocabularyPaste } from '../vocabulary/parseNotes'
-import { buildMeaningQuiz, shuffleQuestions } from '../vocabulary/quiz'
+import { buildMeaningQuiz, clampQuizSeconds, shuffleQuestions } from '../vocabulary/quiz'
 import type { QuizQuestion, VocabNote } from '../vocabulary/types'
 import type { SpeechLang } from '../speech/speechLang'
 import type { SavedSnack } from './snackRecord'
@@ -66,11 +66,18 @@ export function questionsForPack(snacks: readonly SavedSnack[]): QuizQuestion[] 
   return questions
 }
 
-export function snackFromPack(pack: SavedPack, snacks: readonly SavedSnack[]): SavedSnack | null {
+/** Time for a pack crunch: the longest member snack, unless the learner picks a time. */
+export function secondsForPack(members: readonly SavedSnack[], override?: number): number {
+  if (override !== undefined) return clampQuizSeconds(override)
+  const longest = members.reduce((max, snack) => Math.max(max, snack.seconds), 0)
+  return clampQuizSeconds(longest || DEFAULT_SECONDS)
+}
+
+export function snackFromPack(pack: SavedPack, snacks: readonly SavedSnack[], seconds?: number): SavedSnack | null {
   const members = packMembers(pack, snacks)
   const questions = questionsForPack(members)
   if (questions.length === 0) return null
-  const seconds = members.reduce((max, snack) => Math.max(max, snack.seconds), DEFAULT_SECONDS)
+  const chosen = secondsForPack(members, seconds)
   const speechLang = sharedSpeechLang(members)
   const rawText = members.map((snack) => snack.rawText.trim()).filter(Boolean).join('\n\n')
   return {
@@ -78,7 +85,7 @@ export function snackFromPack(pack: SavedPack, snacks: readonly SavedSnack[]): S
     ownerId: pack.ownerId,
     title: pack.title,
     rawText: rawText || pack.title,
-    seconds,
+    seconds: chosen,
     createdAt: pack.createdAt,
     questions: shuffleQuestions(questions),
     model: null,

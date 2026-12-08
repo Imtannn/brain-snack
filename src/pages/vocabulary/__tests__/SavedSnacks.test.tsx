@@ -52,6 +52,7 @@ describe('SavedSnacks packs', () => {
     listSnacks.mockReset()
     listPacks.mockReset()
     savePack.mockReset()
+    updatePack.mockReset()
     listSnacks.mockResolvedValue([snack('aller', 'ALLER'), snack('avoir', 'AVOIR')])
     listPacks.mockResolvedValue([])
     savePack.mockResolvedValue('pack-1')
@@ -76,6 +77,56 @@ describe('SavedSnacks packs', () => {
     expect(onRestudy).toHaveBeenCalled()
     expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('French verbs')
     expect(onRestudy.mock.calls[0]?.[0]?.questions).toHaveLength(2)
+    expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(12)
+  })
+
+  it('uses the time chosen on the pack for every word', async () => {
+    const onRestudy = vi.fn()
+    render(
+      <ThemeProvider>
+        <SavedSnacks uid="user-a" onRestudy={onRestudy} />
+      </ThemeProvider>,
+    )
+    expect((await screen.findAllByText('ALLER')).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: 'New pack' }))
+    fireEvent.change(screen.getByLabelText('Pack name'), { target: { value: 'French verbs' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /ALLER/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Create pack' }))
+    expect(await screen.findByText('French verbs')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Seconds per word in French verbs'), { target: { value: '20' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Crunch pack' }))
+    expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(20)
+  })
+
+  it('filters the add-snacks list as the name is typed', async () => {
+    listPacks.mockResolvedValue([
+      {
+        id: 'pack-1',
+        ownerId: 'user-a',
+        title: 'DE',
+        snackIds: [],
+        createdAt: 1,
+      },
+    ])
+    updatePack.mockResolvedValue(undefined)
+    render(
+      <ThemeProvider>
+        <SavedSnacks uid="user-a" onRestudy={vi.fn()} />
+      </ThemeProvider>,
+    )
+    expect(await screen.findByText('DE')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for DE' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Add snacks' }))
+    expect(screen.getByRole('checkbox', { name: /ALLER/ })).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Search snacks to add'), { target: { value: 'beer' } })
+    expect(screen.queryByRole('checkbox', { name: /ALLER/ })).toBeNull()
+    expect(screen.getByText('No snacks match that search.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Search snacks to add'), { target: { value: 'ALL' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /ALLER/ }))
+    fireEvent.change(screen.getByLabelText('Search snacks to add'), { target: { value: 'AVO' } })
+    fireEvent.click(screen.getByRole('checkbox', { name: /AVOIR/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add to pack' }))
+    await waitFor(() => expect(updatePack).toHaveBeenCalledWith('user-a', 'pack-1', { snackIds: ['aller', 'avoir'] }))
   })
 
   it('keeps snacks inside a pack hidden until the pack is opened', async () => {
