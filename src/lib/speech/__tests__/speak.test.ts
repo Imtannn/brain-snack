@@ -62,6 +62,14 @@ describe('speech voices', () => {
     expect(localGerman?.name).toBe('Eddy (German (Germany))')
     expect(premium?.name).toBe('Thomas Premium')
     expect(japanese?.name).toBe('Google 日本語')
+    const compactDefault = pickDeviceVoice(
+      [
+        { name: 'Thomas', lang: 'fr-FR', localService: true, voiceURI: 'com.apple.voice.compact.fr-FR.Thomas', default: true },
+        { name: 'Thomas', lang: 'fr-FR', localService: true, voiceURI: 'com.apple.voice.premium.fr-FR.Thomas', default: false },
+      ] as SpeechSynthesisVoice[],
+      'fr-FR',
+    )
+    expect(compactDefault?.voiceURI).toContain('premium')
   })
 
   it('waits for voiceschanged instead of locking the first local list', async () => {
@@ -146,9 +154,71 @@ describe('speech voices', () => {
     speakWord('ねこ', { lang: 'ja-JP' })
 
     expect(spoken).toHaveLength(2)
-    expect(spoken[0]?.voice?.lang).toBe('fr-FR')
-    expect(spoken[1]?.voice?.lang).toBe('ja-JP')
-    expect(spoken[1]?.voice?.name).toBe('Kyoko')
+    expect(spoken[0]?.voice).toBeNull()
+    expect(spoken[0]?.lang).toBe('fr-FR')
+    expect(spoken[1]?.voice).toBeNull()
+    expect(spoken[1]?.lang).toBe('ja-JP')
+  })
+
+  it('keeps a downloaded Apple premium voice on iPhone and still switches language', () => {
+    const spoken: SpeechSynthesisUtterance[] = []
+    class Utterance {
+      text: string
+      lang = ''
+      rate = 1
+      voice: SpeechSynthesisVoice | null = null
+      onend: (() => void) | null = null
+      onerror: (() => void) | null = null
+      constructor(text: string) {
+        this.text = text
+      }
+    }
+    const frenchCompact = {
+      name: 'Thomas',
+      lang: 'fr-FR',
+      localService: true,
+      voiceURI: 'com.apple.voice.compact.fr-FR.Thomas',
+      default: true,
+    } as SpeechSynthesisVoice
+    const frenchPremium = {
+      name: 'Thomas',
+      lang: 'fr-FR',
+      localService: true,
+      voiceURI: 'com.apple.voice.premium.fr-FR.Thomas',
+      default: false,
+    } as SpeechSynthesisVoice
+    const japanesePremium = {
+      name: 'Kyoko',
+      lang: 'ja-JP',
+      localService: true,
+      voiceURI: 'com.apple.voice.premium.ja-JP.Kyoko',
+      default: false,
+    } as SpeechSynthesisVoice
+    vi.stubGlobal('SpeechSynthesisUtterance', Utterance)
+    vi.stubGlobal('speechSynthesis', {
+      speaking: false,
+      pending: false,
+      paused: false,
+      getVoices: () => [frenchCompact, frenchPremium, japanesePremium],
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      cancel: () => {},
+      resume: () => {},
+      speak: (utterance: SpeechSynthesisUtterance) => {
+        spoken.push(utterance)
+      },
+      set onvoiceschanged(_fn: (() => void) | null) {},
+    })
+    Object.defineProperty(window.navigator, 'userAgent', {
+      configurable: true,
+      value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
+
+    speakWord('bonjour', { lang: 'fr-FR' })
+    speakWord('ねこ', { lang: 'ja-JP' })
+
+    expect(spoken[0]?.voice?.voiceURI).toBe('com.apple.voice.premium.fr-FR.Thomas')
+    expect(spoken[1]?.voice?.voiceURI).toBe('com.apple.voice.premium.ja-JP.Kyoko')
   })
 
   it('treats an interrupted voice as finished instead of a playback error', () => {

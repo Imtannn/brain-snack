@@ -34,20 +34,45 @@ export function pickDeviceVoice(voices: SpeechSynthesisVoice[], lang: string): S
     ? exact
     : voices.filter((voice) => normalizeLang(voice.lang).split('-')[0] === prefix)
   if (pool.length === 0) return null
-  // A voice marked default is the one chosen in Settings for this language.
+  const ranked = pool.slice().sort((a, b) => voiceScore(b) - voiceScore(a))
+  // A voice marked default is the one chosen in Settings, unless it is the
+  // robotic compact copy and a premium voice for this language is installed.
   const preferred = pool.find((voice) => voice.default)
-  if (preferred) return preferred
-  return pool.slice().sort((a, b) => voiceScore(b) - voiceScore(a))[0] ?? null
+  if (preferred && !isCompactVoice(preferred)) return preferred
+  if (preferred && isCompactVoice(preferred)) {
+    const better = ranked.find((voice) => voiceScore(voice) > voiceScore(preferred))
+    return better ?? preferred
+  }
+  return ranked[0] ?? null
+}
+
+function voiceBlob(voice: SpeechSynthesisVoice): string {
+  return `${voice.name} ${voice.voiceURI ?? ''}`.toLowerCase()
+}
+
+/** Compact Apple voices are the robotic copies. The voice in iOS Settings is used when we do not assign one. */
+export function isCompactVoice(voice: SpeechSynthesisVoice): boolean {
+  const blob = voiceBlob(voice)
+  if (/premium|enhanced/.test(blob)) return false
+  return blob.includes('compact')
+}
+
+function isHighQualityVoice(voice: SpeechSynthesisVoice): boolean {
+  const blob = voiceBlob(voice)
+  if (NOVELTY.test(blob)) return false
+  if (/premium|enhanced|\bgoogle\b|\bnatural\b|\bonline\b/.test(blob)) return true
+  return voice.localService === false
 }
 
 function voiceScore(voice: SpeechSynthesisVoice): number {
-  const blob = `${voice.name} ${voice.voiceURI ?? ''}`.toLowerCase()
+  const blob = voiceBlob(voice)
   let score = 0
   if (blob.includes('google')) score += 100
   if (/\bnatural\b|\bonline\b/.test(blob)) score += 80
   if (/premium|enhanced/.test(blob)) score += 70
   if (voice.localService === false) score += 25
   if (/\b(eddy|flo|reed|rocko|sandy|shelley)\b/.test(blob)) score += 8
+  if (isCompactVoice(voice)) score -= 40
   if (NOVELTY.test(blob)) score -= 100
   return score
 }
@@ -174,9 +199,11 @@ function speakNow(
   const utterance = new SpeechSynthesisUtterance(word)
   utterance.lang = lang
   utterance.rate = 0.92
-  // Always pick a voice for this bite's language. Leaving it unset makes Safari and
-  // iOS keep the previous language for the rest of a mixed pack.
-  const voice = pickDeviceVoice(voices, lang)
+  // Desktop can pin a Google or premium voice. On iPhone the compact voice in
+  // getVoices() sounds robotic and replaces the Apple voice from Settings, so
+  // a compact match is left unset and utterance.lang selects that Apple voice.
+  const picked = pickDeviceVoice(voices, lang)
+  const voice = picked && usesDeviceVoiceSettings() && !isHighQualityVoice(picked) ? null : picked
   if (voice) {
     utterance.voice = voice
     utterance.lang = voice.lang || lang

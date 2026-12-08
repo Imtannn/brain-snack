@@ -232,24 +232,22 @@ export function VocabularyInput({
 
         {canSave ? (
           <div className="vocab-save-inline">
+            <PackChoiceFields
+              packs={packs}
+              packChoice={packChoice}
+              onPackChoice={(value) => onPackChoice?.(value)}
+              newPackTitle={newPackTitle}
+              onNewPackTitle={(value) => onNewPackTitle?.(value)}
+              disabled={busy || saving || saved}
+            />
             {saveOpen ? (
-              <>
-                <TextField
-                  label="Snack name"
-                  value={saveTitle}
-                  placeholder="French Café Words"
-                  disabled={busy || saving || saved}
-                  onChange={(event) => onSaveTitle?.(event.target.value)}
-                />
-                <PackChoiceFields
-                  packs={packs}
-                  packChoice={packChoice}
-                  onPackChoice={(value) => onPackChoice?.(value)}
-                  newPackTitle={newPackTitle}
-                  onNewPackTitle={(value) => onNewPackTitle?.(value)}
-                  disabled={busy || saving || saved}
-                />
-              </>
+              <TextField
+                label="Snack name"
+                value={saveTitle}
+                placeholder="French Café Words"
+                disabled={busy || saving || saved}
+                onChange={(event) => onSaveTitle?.(event.target.value)}
+              />
             ) : null}
             <div className="vocab-proceed-row">
               <Button
