@@ -148,10 +148,15 @@ export function VocabularyPage({
             onOpenSave={save.openSave}
             onSave={() => void save.saveList()}
             packs={save.packs}
-            packChoice={save.packChoice}
+            packIds={save.packIds}
+            makingPack={save.makingPack}
             newPackTitle={save.newPackTitle}
-            onPackChoice={(value) => {
-              save.setPackChoice(value)
+            onTogglePack={(id) => {
+              save.togglePack(id)
+              save.setSaveError('')
+            }}
+            onMakingPack={(value) => {
+              save.setMakingPack(value)
               save.setSaveError('')
             }}
             onNewPackTitle={(value) => {
@@ -312,10 +317,15 @@ export function VocabularyPage({
             saveError={save.saveError}
             onSave={() => void save.saveCurrent()}
             packs={save.packs}
-            packChoice={save.packChoice}
+            packIds={save.packIds}
+            makingPack={save.makingPack}
             newPackTitle={save.newPackTitle}
-            onPackChoice={(value) => {
-              save.setPackChoice(value)
+            onTogglePack={(id) => {
+              save.togglePack(id)
+              save.setSaveError('')
+            }}
+            onMakingPack={(value) => {
+              save.setMakingPack(value)
               save.setSaveError('')
             }}
             onNewPackTitle={(value) => {
@@ -408,9 +418,11 @@ function Finished({
   saveError,
   onSave,
   packs,
-  packChoice,
+  packIds,
+  makingPack,
   newPackTitle,
-  onPackChoice,
+  onTogglePack,
+  onMakingPack,
   onNewPackTitle,
 }: {
   questions: readonly QuizQuestion[]
@@ -429,9 +441,11 @@ function Finished({
   saveError: string
   onSave: () => void
   packs: readonly { id: string; title: string }[]
-  packChoice: string
+  packIds: readonly string[]
+  makingPack: boolean
   newPackTitle: string
-  onPackChoice: (value: string) => void
+  onTogglePack: (id: string) => void
+  onMakingPack: (value: boolean) => void
   onNewPackTitle: (value: string) => void
 }) {
   const missed = questions.filter((question) =>
@@ -473,8 +487,10 @@ function Finished({
           />
           <PackChoiceFields
             packs={packs}
-            packChoice={packChoice}
-            onPackChoice={onPackChoice}
+            packIds={packIds}
+            onTogglePack={onTogglePack}
+            makingPack={makingPack}
+            onMakingPack={onMakingPack}
             newPackTitle={newPackTitle}
             onNewPackTitle={onNewPackTitle}
             disabled={saving}

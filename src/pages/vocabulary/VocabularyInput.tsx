@@ -9,42 +9,55 @@ import { Button, Stack, Switch, TextArea, TextField } from '@shared/ui'
 
 export function PackChoiceFields({
   packs,
-  packChoice,
-  onPackChoice,
+  packIds,
+  onTogglePack,
+  makingPack,
+  onMakingPack,
   newPackTitle,
   onNewPackTitle,
   disabled = false,
 }: {
   packs: readonly { id: string; title: string }[]
-  packChoice: string
-  onPackChoice: (value: string) => void
+  packIds: readonly string[]
+  onTogglePack: (id: string) => void
+  makingPack: boolean
+  onMakingPack: (value: boolean) => void
   newPackTitle: string
   onNewPackTitle: (value: string) => void
   disabled?: boolean
 }) {
+  const picked = packIds.length + (makingPack ? 1 : 0)
   return (
     <>
-      <label className="ds-field vocab-lang-field">
-        <span className="ds-field__label">Add to pack</span>
-        <span className="ds-field__box">
-          <select
-            aria-label="Add to pack"
-            className="ds-field__control"
-            value={packChoice}
+      <fieldset className="vocab-pack-picks vocab-save-packs" disabled={disabled}>
+        <legend className="ds-field__label">Add to packs</legend>
+        {picked > 0 ? <p className="ds-subtitle">{picked} selected</p> : null}
+        {packs.map((pack) => (
+          <label key={pack.id} className="vocab-pack-pick">
+            <input
+              type="checkbox"
+              checked={packIds.includes(pack.id)}
+              disabled={disabled}
+              onChange={() => onTogglePack(pack.id)}
+            />
+            <span>
+              <span className="vocab-pack-pick__title">{pack.title}</span>
+            </span>
+          </label>
+        ))}
+        <label className="vocab-pack-pick">
+          <input
+            type="checkbox"
+            checked={makingPack}
             disabled={disabled}
-            onChange={(event) => onPackChoice(event.target.value)}
-          >
-            <option value="">No pack</option>
-            {packs.map((pack) => (
-              <option key={pack.id} value={pack.id}>
-                {pack.title}
-              </option>
-            ))}
-            <option value="new">New pack…</option>
-          </select>
-        </span>
-      </label>
-      {packChoice === 'new' ? (
+            onChange={(event) => onMakingPack(event.target.checked)}
+          />
+          <span>
+            <span className="vocab-pack-pick__title">New pack</span>
+          </span>
+        </label>
+      </fieldset>
+      {makingPack ? (
         <TextField
           label="Pack name"
           value={newPackTitle}
@@ -92,8 +105,10 @@ export function VocabularyInput({
   speechLang,
   onSpeechLang,
   packs = [],
-  packChoice = '',
-  onPackChoice,
+  packIds = [],
+  onTogglePack,
+  makingPack = false,
+  onMakingPack,
   newPackTitle = '',
   onNewPackTitle,
 }: {
@@ -121,8 +136,10 @@ export function VocabularyInput({
   speechLang: SpeechLang
   onSpeechLang: (lang: SpeechLang) => void
   packs?: readonly { id: string; title: string }[]
-  packChoice?: string
-  onPackChoice?: (value: string) => void
+  packIds?: readonly string[]
+  onTogglePack?: (id: string) => void
+  makingPack?: boolean
+  onMakingPack?: (value: boolean) => void
   newPackTitle?: string
   onNewPackTitle?: (value: string) => void
 }) {
@@ -234,8 +251,10 @@ export function VocabularyInput({
           <div className="vocab-save-inline">
             <PackChoiceFields
               packs={packs}
-              packChoice={packChoice}
-              onPackChoice={(value) => onPackChoice?.(value)}
+              packIds={packIds}
+              onTogglePack={(id) => onTogglePack?.(id)}
+              makingPack={makingPack}
+              onMakingPack={(value) => onMakingPack?.(value)}
               newPackTitle={newPackTitle}
               onNewPackTitle={(value) => onNewPackTitle?.(value)}
               disabled={busy || saving || saved}

@@ -48,7 +48,8 @@ export function useSnackSave({
     Boolean(restudySnack && restudySnack.questions.length === 0),
   )
   const [packs, setPacks] = useState<SavedPack[]>([])
-  const [packChoice, setPackChoice] = useState('')
+  const [packIds, setPackIds] = useState<string[]>([])
+  const [makingPack, setMakingPack] = useState(false)
   const [newPackTitle, setNewPackTitle] = useState('')
   const { lang } = useSpeechLang()
 
@@ -105,12 +106,16 @@ export function useSnackSave({
     }
   }
 
+  function togglePack(id: string) {
+    setPackIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
   function packReady(): boolean {
-    if (packChoice === 'new' && !newPackTitle.trim()) {
+    if (makingPack && !newPackTitle.trim()) {
       setSaveError('Name the pack before saving.')
       return false
     }
-    if (packChoice && packChoice !== 'new' && !packs.some((pack) => pack.id === packChoice)) {
+    if (packIds.some((id) => !packs.some((pack) => pack.id === id))) {
       setSaveError('That pack is no longer in your vault.')
       return false
     }
@@ -118,24 +123,23 @@ export function useSnackSave({
   }
 
   async function fileSnack(userId: string, snackId: string): Promise<void> {
-    if (!packChoice) return
-    if (packChoice === 'new') {
-      const title = newPackTitle.trim()
-      const id = await savePack(userId, title, [snackId])
-      setPacks((current) => [
-        { id, ownerId: userId, title, snackIds: [snackId], createdAt: Date.now() },
-        ...current.filter((pack) => pack.id !== id),
-      ])
-      setPackChoice(id)
-      setNewPackTitle('')
-      return
+    const chosen = packs.filter((pack) => packIds.includes(pack.id))
+    for (const pack of chosen) {
+      if (pack.snackIds.includes(snackId)) continue
+      const snackIds = [...pack.snackIds, snackId]
+      await updatePack(userId, pack.id, { snackIds })
+      setPacks((current) => current.map((item) => (item.id === pack.id ? { ...item, snackIds } : item)))
     }
-    const pack = packs.find((item) => item.id === packChoice)
-    if (!pack) throw new Error('That pack is no longer in your vault.')
-    if (pack.snackIds.includes(snackId)) return
-    const snackIds = [...pack.snackIds, snackId]
-    await updatePack(userId, pack.id, { snackIds })
-    setPacks((current) => current.map((item) => (item.id === pack.id ? { ...item, snackIds } : item)))
+    if (!makingPack) return
+    const title = newPackTitle.trim()
+    const id = await savePack(userId, title, [snackId])
+    setPacks((current) => [
+      { id, ownerId: userId, title, snackIds: [snackId], createdAt: Date.now() },
+      ...current.filter((pack) => pack.id !== id),
+    ])
+    setPackIds((current) => (current.includes(id) ? current : [...current, id]))
+    setMakingPack(false)
+    setNewPackTitle('')
   }
 
   async function storeSnack(draft: Parameters<typeof saveSnack>[1], attach: boolean) {
@@ -211,11 +215,13 @@ export function useSnackSave({
     saveError,
     saveOpen,
     packs,
-    packChoice,
+    packIds,
+    makingPack,
     newPackTitle,
     setSaveTitle,
     setSaveError,
-    setPackChoice,
+    togglePack,
+    setMakingPack,
     setNewPackTitle,
     rememberQuestions,
     detach,
