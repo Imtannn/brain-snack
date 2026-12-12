@@ -45,6 +45,12 @@ describe('saved snack records', () => {
       questionCount: 0,
       hasRawText: true,
     })?.title).toBe('Café')
+    expect(toSavedSnack('packed', {
+      ownerId: 'user-1',
+      title: 'Café',
+      rawText: 'bonjour: hello',
+      questions: JSON.stringify([question]),
+    })?.questions).toHaveLength(1)
   })
 
   it('keeps a study language on the snack', () => {

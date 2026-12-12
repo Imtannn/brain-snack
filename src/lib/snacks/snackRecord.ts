@@ -109,6 +109,13 @@ function recallFrom(value: unknown): SnackRecall[] {
 }
 
 function questionsFrom(value: unknown): QuizQuestion[] {
+  if (typeof value === 'string') {
+    try {
+      return questionsFrom(JSON.parse(value))
+    } catch {
+      return []
+    }
+  }
   if (!Array.isArray(value)) return []
   return value.filter(isQuestion)
 }

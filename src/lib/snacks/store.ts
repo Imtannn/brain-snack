@@ -173,8 +173,9 @@ export async function ensureSnack(userId: string, snack: SavedSnack): Promise<Sa
   if (snack.questions.length > 0 || !cloudSession()) return snack
   const row = await apiGetSnack(snack.id)
   const full = toSavedSnack(row.id, { ...row, ownerId: row.ownerId || userId })
-  if (!full || full.questions.length === 0) throw new Error('Could not open that snack.')
-  return full
+  if (full && (full.questions.length > 0 || full.rawText.trim())) return full
+  if (snack.rawText.trim()) return snack
+  throw new Error('Could not open that snack.')
 }
 
 function stripSnack(snack: SavedSnack): SavedSnack {

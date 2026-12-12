@@ -77,15 +77,6 @@ export function SavedSnacks({
         if (nextPacks) setPacks(nextPacks)
         setDueCount(countDue(nextSnacks.map(snackWithRecall), readMemory(uid), Date.now()))
         setError('')
-        const recalled = await listSnackRecall().catch(() => null)
-        if (!active || !recalled) return
-        const byId = new Map(recalled.map((row) => [row.id, row.recall]))
-        const applyRecall = (snack: SavedSnack) => {
-          const recall = byId.get(snack.id)
-          return recall && recall.length > 0 ? { ...snack, recall } : snack
-        }
-        setSnacks((current) => current.map(applyRecall))
-        setDueCount(countDue(nextSnacks.map(applyRecall).map(snackWithRecall), readMemory(uid), Date.now()))
       } catch (err: unknown) {
         if (!active) return
         if (showLoading) setError(snackErrorMessage(err))
@@ -248,7 +239,18 @@ export function SavedSnacks({
   async function crunchDue() {
     setOpening(true)
     try {
-      const preview = snackFromDue(uid, snacks.map(snackWithRecall))
+      const recalled = await listSnackRecall().catch(() => null)
+      const source = recalled
+        ? snacks.map((snack) => {
+            const recall = recalled.find((row) => row.id === snack.id)?.recall
+            return recall && recall.length > 0 ? { ...snack, recall } : snack
+          })
+        : snacks
+      if (recalled) {
+        setSnacks(source)
+        setDueCount(countDue(source.map(snackWithRecall), readMemory(uid), Date.now()))
+      }
+      const preview = snackFromDue(uid, source.map(snackWithRecall))
       if (!preview) {
         setError('Nothing is about to slip. Finish a list and those words come back when you are close to forgetting them.')
         return
@@ -927,7 +929,7 @@ function SnackRow({
   picked?: boolean
   onPick?: () => void
 }) {
-  const count = snack.questions.length
+  const count = questionTotal(snack)
   return (
     <article className="vocab-snack vocab-line">
       {editing ? (
