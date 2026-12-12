@@ -21,6 +21,7 @@ export function VocabularyQuiz({
   autoForward = false,
   autoForwardSeconds = AUTO_FORWARD_DEFAULT_SECONDS,
   autoHear = false,
+  mistakeLimit = MISTAKE_LIMIT,
 }: {
   questions: readonly QuizQuestion[]
   seconds: number
@@ -31,6 +32,8 @@ export function VocabularyQuiz({
   autoForward?: boolean
   autoForwardSeconds?: number
   autoHear?: boolean
+  /** Null finishes the whole list. A number ends the drill after that many misses. */
+  mistakeLimit?: number | null
 }) {
   const [session, setSession] = useState<QuizSessionState>(() =>
     startSession(questions, seconds * 1000, perfNow()),
@@ -61,7 +64,7 @@ export function VocabularyQuiz({
   autoHearRef.current = autoHear
 
   const goNext = useCallback(() => {
-    const step = advance(session, perfNow())
+    const step = advance(session, perfNow(), mistakeLimit)
     if (step.finished) {
       stopSpeaking()
       onFinish(step.session.answers)
@@ -77,7 +80,7 @@ export function VocabularyQuiz({
       }
     }
     setSession(step.session)
-  }, [lang, onFinish, session])
+  }, [lang, mistakeLimit, onFinish, session])
   const goNextRef = useRef(goNext)
   goNextRef.current = goNext
   const [forwardLeft, setForwardLeft] = useState<number | null>(null)
@@ -130,7 +133,9 @@ export function VocabularyQuiz({
   if (!question) return null
 
   const mistakes = mistakeCount(session.answers)
-  const sessionOver = mistakes >= MISTAKE_LIMIT || session.index === session.questions.length - 1
+  const sessionOver =
+    session.index === session.questions.length - 1 ||
+    (mistakeLimit != null && mistakes >= mistakeLimit)
 
   function choose(choiceId: string) {
     stopSpeaking()
@@ -148,6 +153,7 @@ export function VocabularyQuiz({
         index={session.index}
         total={session.questions.length}
         mistakes={mistakes}
+        mistakeLimit={mistakeLimit}
         onExpire={expire}
       />
 
@@ -226,6 +232,7 @@ function QuizTimer({
   index,
   total,
   mistakes,
+  mistakeLimit,
   onExpire,
 }: {
   active: boolean
@@ -236,6 +243,7 @@ function QuizTimer({
   index: number
   total: number
   mistakes: number
+  mistakeLimit: number | null
   onExpire: (now: number) => void
 }) {
   const [now, setNow] = useState(startedAtPerf)
@@ -267,7 +275,7 @@ function QuizTimer({
         <p className="ds-eyebrow">
           Bite {index + 1} of {total}
         </p>
-        <ChanceBrains mistakes={mistakes} />
+        {mistakeLimit != null ? <ChanceBrains mistakes={mistakes} limit={mistakeLimit} /> : null}
         <p className={countClass}>
           <span>⏳</span>
           <span>{secondsLeft}s</span>
@@ -284,11 +292,11 @@ function QuizTimer({
   )
 }
 
-function ChanceBrains({ mistakes }: { mistakes: number }) {
-  const left = Math.max(0, MISTAKE_LIMIT - mistakes)
+function ChanceBrains({ mistakes, limit }: { mistakes: number; limit: number }) {
+  const left = Math.max(0, limit - mistakes)
   return (
-    <div className="vocab-chances" role="img" aria-label={`${left} of ${MISTAKE_LIMIT} chances left`}>
-      {Array.from({ length: MISTAKE_LIMIT }, (_, index) => (
+    <div className="vocab-chances" role="img" aria-label={`${left} of ${limit} chances left`}>
+      {Array.from({ length: limit }, (_, index) => (
         <span key={index} className={index < left ? 'vocab-chance' : 'vocab-chance is-spent'} aria-hidden="true">
           🧠
         </span>

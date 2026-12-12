@@ -16,8 +16,11 @@ import {
   writeAutoForward,
   writeAutoForwardSeconds,
 } from '../../lib/vocabulary/autoForward'
-import { AUTO_FORWARD_MAX_SECONDS, AUTO_FORWARD_MIN_SECONDS } from '../../lib/vocabulary/constants'
+import { AUTO_FORWARD_MAX_SECONDS, AUTO_FORWARD_MIN_SECONDS, MISTAKE_LIMIT } from '../../lib/vocabulary/constants'
 import { readAutoHear, writeAutoHear } from '../../lib/vocabulary/autoHear'
+import { rememberAnswers } from '../../lib/vocabulary/memory'
+import { completeSnack } from '../../lib/vocabulary/streak'
+import { readThreeChances, writeThreeChances } from '../../lib/vocabulary/threeChances'
 import { VocabChrome } from './VocabChrome'
 import { PackChoiceFields, VocabularyInput } from './VocabularyInput'
 import { VocabularyQuiz } from './VocabularyQuiz'
@@ -71,6 +74,7 @@ export function VocabularyPage({
   const [autoForward, setAutoForwardState] = useState(readAutoForward)
   const [autoForwardSeconds, setAutoForwardSecondsState] = useState(readAutoForwardSeconds)
   const [autoHear, setAutoHearState] = useState(readAutoHear)
+  const [threeChances, setThreeChancesState] = useState(readThreeChances)
   autoHearRef.current = autoHear
   function setAutoForward(on: boolean) {
     setAutoForwardState(on)
@@ -84,6 +88,10 @@ export function VocabularyPage({
   function setAutoHear(on: boolean) {
     setAutoHearState(on)
     writeAutoHear(on)
+  }
+  function setThreeChances(on: boolean) {
+    setThreeChancesState(on)
+    writeThreeChances(on)
   }
   const banner =
     user && !geminiKey ? 'Add a Brainy key in Settings to unlock Smart Answers and the tutor.' : ''
@@ -185,6 +193,15 @@ export function VocabularyPage({
                   ) : null}
                 </div>
                 <div className="vocab-auto">
+                  <span>3 chances</span>
+                  <Switch
+                    size="sm"
+                    checked={threeChances}
+                    onChange={setThreeChances}
+                    label="3 chances. On stops the drill after three misses. Off finishes the whole list, then you review every miss together."
+                  />
+                </div>
+                <div className="vocab-auto">
                   <span>Hear</span>
                   <Switch
                     size="sm"
@@ -207,9 +224,12 @@ export function VocabularyPage({
             autoForward={autoForward}
             autoForwardSeconds={autoForwardSeconds}
             autoHear={autoHear}
+            mistakeLimit={threeChances ? MISTAKE_LIMIT : null}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}
             onFinish={(answers) => {
+              if (answers.length > 0) completeSnack(user?.uid ?? 'local')
+              if (user) rememberAnswers(user.uid, phase.questions, answers)
               save.setSaveError('')
               if (!save.saved) save.setSaveTitle(snackTitle(phase.rawText))
               quiz.setPhase({

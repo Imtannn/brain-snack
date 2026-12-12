@@ -149,6 +149,79 @@
   white-space: nowrap;
 }
 
+.streak-bar {
+  box-sizing: border-box;
+  width: min(100%, 56rem);
+  max-width: 100%;
+  margin: 0 auto;
+  padding: var(--space-2) max(var(--space-4), env(safe-area-inset-right, 0px)) var(--space-3)
+    max(var(--space-4), env(safe-area-inset-left, 0px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  border-top: 2px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: var(--text-xs);
+  font-weight: 800;
+}
+
+.streak-bar.is-safe {
+  background: var(--mint-wash);
+}
+
+.streak-bar.is-risk {
+  background: var(--melon-wash);
+}
+
+.streak-bar__flame {
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.streak-bar__count {
+  flex-shrink: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.streak-bar__status {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.streak-bar.is-safe .streak-bar__status {
+  color: var(--mint-shadow);
+}
+
+.streak-bar__clock {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.streak-bar.is-risk .streak-bar__clock {
+  color: var(--melon);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .streak-bar.is-risk .streak-bar__flame {
+    animation: streak-flicker 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes streak-flicker {
+  50% {
+    transform: scale(1.15);
+  }
+}
+
 .home-dash {
   gap: var(--space-5);
 }
@@ -1067,6 +1140,47 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.vocab-line__lead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+}
+
+.vocab-line__lead .vocab-line__open {
+  flex: 1;
+  width: auto;
+}
+
+.vocab-pick {
+  margin-top: 0.25rem;
+  width: 1.15rem;
+  height: 1.15rem;
+  accent-color: var(--ink);
+  flex-shrink: 0;
+}
+
+.vocab-basket {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elevated);
+  box-shadow: 0 3px 0 var(--border);
+}
+
+.vocab-basket__count {
+  margin: 0;
+  flex: 1;
+  font-weight: 800;
 }
 
 .vocab-line__open {

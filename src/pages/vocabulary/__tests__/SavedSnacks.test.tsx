@@ -129,6 +129,36 @@ describe('SavedSnacks packs', () => {
     await waitFor(() => expect(updatePack).toHaveBeenCalledWith('user-a', 'pack-1', { snackIds: ['aller', 'avoir'] }))
   })
 
+  it('crunches snacks ticked from a pack and deletes a ticked snack', async () => {
+    listPacks.mockResolvedValue([
+      {
+        id: 'pack-1',
+        ownerId: 'user-a',
+        title: 'French verbs',
+        snackIds: ['aller'],
+        createdAt: 1,
+      },
+    ])
+    deleteSnack.mockResolvedValue(undefined)
+    const onRestudy = vi.fn()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    render(
+      <ThemeProvider>
+        <SavedSnacks uid="user-a" onRestudy={onRestudy} />
+      </ThemeProvider>,
+    )
+    expect(await screen.findByText('French verbs')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select all snacks in French verbs' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select AVOIR' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Crunch selected' }))
+    expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('2 snacks')
+    expect(onRestudy.mock.calls[0]?.[0]?.questions).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
+    await waitFor(() => expect(deleteSnack).toHaveBeenCalledWith('user-a', 'aller'))
+    expect(deleteSnack).toHaveBeenCalledWith('user-a', 'avoir')
+  })
+
   it('keeps snacks inside a pack hidden until the pack is opened', async () => {
     listPacks.mockResolvedValue([
       {

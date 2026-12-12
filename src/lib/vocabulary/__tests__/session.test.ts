@@ -44,7 +44,7 @@ describe('quiz session', () => {
     expect(revealed.phase).toBe('revealed')
     expect(revealed.revealReason).toBe('wrong')
     expect(revealed.answers).toEqual([
-      { questionId: 'q1', correct: false, reason: 'wrong', selectedLabel: 'practical' },
+      { questionId: 'q1', correct: false, reason: 'wrong', selectedLabel: 'practical', fluent: false },
     ])
     expect(revealed.remainingAtRevealMs).toBe(12000)
     expect(selectChoice(revealed, 'ok', 4500)).toBe(revealed)
@@ -87,6 +87,7 @@ describe('quiz session', () => {
     const third = selectChoice(session, 'no-2', 10)
     expect(mistakeCount(third.answers)).toBe(3)
     expect(advance(third, 11).finished).toBe(true)
+    expect(advance(third, 11, null).finished).toBe(false)
     expect(third.index).toBe(2)
   })
 

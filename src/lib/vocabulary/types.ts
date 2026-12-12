@@ -56,6 +56,8 @@ export type AnswerRecord = {
   correct: boolean
   reason: RevealReason
   selectedLabel: string | null
+  /** A correct answer with more than half the timer left. Slow recalls come back sooner. */
+  fluent?: boolean
 }
 
 export type QuizPhase = 'question' | 'revealed'

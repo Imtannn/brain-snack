@@ -73,6 +73,26 @@ export function secondsForPack(members: readonly SavedSnack[], override?: number
   return clampQuizSeconds(longest || DEFAULT_SECONDS)
 }
 
+/** A basket of snacks picked from any packs, dealt as one crunch. */
+export function snackFromSelection(snacks: readonly SavedSnack[], seconds?: number): SavedSnack | null {
+  const questions = questionsForPack(snacks)
+  if (questions.length === 0 || snacks.length === 0) return null
+  const title = snacks.length === 1 ? snacks[0]!.title : `${snacks.length} snacks`
+  const rawText = snacks.map((snack) => snack.rawText.trim()).filter(Boolean).join('\n\n')
+  return {
+    id: 'pack-play-basket',
+    ownerId: snacks[0]?.ownerId ?? '',
+    title,
+    rawText: rawText || title,
+    seconds: secondsForPack(snacks, seconds),
+    createdAt: Date.now(),
+    questions: shuffleQuestions(questions),
+    model: null,
+    smartAnswers: false,
+    speechLang: sharedSpeechLang(snacks),
+  }
+}
+
 export function snackFromPack(pack: SavedPack, snacks: readonly SavedSnack[], seconds?: number): SavedSnack | null {
   const members = packMembers(pack, snacks)
   const questions = questionsForPack(members)

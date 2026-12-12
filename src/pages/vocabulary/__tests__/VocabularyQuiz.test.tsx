@@ -149,6 +149,23 @@ describe('VocabularyQuiz', () => {
     expect(onFinish.mock.calls[0]?.[0]).toHaveLength(3)
   })
 
+  it('finishes the whole list when the three-chance stop is off', () => {
+    const onFinish = vi.fn()
+    const bank = [0, 1, 2, 3].map((index) => ({
+      ...questions[0]!,
+      id: `open-${index}`,
+      prompt: `word-${index}`,
+      choices: [
+        { id: `no-${index}`, label: 'nope', correct: false },
+        { id: `yes-${index}`, label: 'yep', correct: true },
+      ],
+    }))
+    render(<VocabularyQuiz questions={bank} seconds={30} lang="en-US" mistakeLimit={null} onFinish={onFinish} />)
+    expect(screen.queryByRole('img', { name: /chances left/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /nope/ }))
+    expect(screen.getByRole('button', { name: 'Next question' })).toBeTruthy()
+  })
+
   it('hears a bite in that bite’s language', () => {
     const spoken: string[] = []
     vi.stubGlobal(

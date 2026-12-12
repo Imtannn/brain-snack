@@ -5,12 +5,14 @@ import {
   packMembers,
   secondsForPack,
   snackFromPack,
+  snackFromSelection,
   unfiledSnacks,
   type SavedPack,
 } from '../../lib/snacks/packRecord'
 import type { SavedSnack } from '../../lib/snacks/snackRecord'
 import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import { MAX_SECONDS, MIN_SECONDS } from '../../lib/vocabulary/constants'
+import { countDue, readMemory, snackFromDue } from '../../lib/vocabulary/memory'
 import { clampQuizSeconds } from '../../lib/vocabulary/quiz'
 import {
   deletePack,
@@ -45,6 +47,9 @@ export function SavedSnacks({
   const [menuKey, setMenuKey] = useState<string | null>(null)
   const [lastCrunch, setLastCrunch] = useState<LastCrunch | null>(() => readLastCrunch())
   const [packSecondsText, setPackSecondsText] = useState<Record<string, string>>(readPackSeconds)
+  const [picking, setPicking] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [dueCount, setDueCount] = useState(0)
   const editingRef = useRef(editing)
   const editorRef = useRef(editor)
   editingRef.current = editing
@@ -61,6 +66,7 @@ export function SavedSnacks({
         if (!active) return
         setSnacks(nextSnacks)
         setPacks(nextPacks)
+        setDueCount(countDue(nextSnacks, readMemory(uid), Date.now()))
         setError('')
       } catch (err: unknown) {
         if (!active) return
@@ -161,6 +167,59 @@ export function SavedSnacks({
     }
   }
 
+  function togglePick(id: string) {
+    setPicked((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]))
+  }
+
+  function togglePack(ids: readonly string[]) {
+    setPicked((current) => {
+      const allOn = ids.length > 0 && ids.every((id) => current.includes(id))
+      if (allOn) return current.filter((id) => !ids.includes(id))
+      return uniqueIds([...current, ...ids])
+    })
+  }
+
+  function crunchPicked() {
+    const byId = new Map(snacks.map((snack) => [snack.id, snack]))
+    const chosen = picked.flatMap((id) => {
+      const snack = byId.get(id)
+      return snack ? [snack] : []
+    })
+    const play = snackFromSelection(chosen)
+    if (!play) {
+      setError('Pick a snack that already has questions.')
+      return
+    }
+    setError('')
+    onRestudy(play)
+  }
+
+  async function deletePicked() {
+    if (picked.length === 0) return
+    const label = `${picked.length} snack${picked.length === 1 ? '' : 's'}`
+    if (!window.confirm(`Delete ${label}?`)) return
+    const ids = picked.slice()
+    try {
+      for (const id of ids) await deleteSnack(uid, id)
+      setSnacks((current) => current.filter((snack) => !ids.includes(snack.id)))
+      setPacks((current) => ids.reduce((next, id) => dropSnackFromPacks(next, id), current))
+      setPicked([])
+      setError('')
+    } catch (err) {
+      setError(snackErrorMessage(err))
+    }
+  }
+
+  function crunchDue() {
+    const play = snackFromDue(uid, snacks)
+    if (!play) {
+      setError('Nothing is about to slip. Finish a list and those words come back when you are close to forgetting them.')
+      return
+    }
+    setError('')
+    onRestudy(play)
+  }
+
   function playSnack(snack: SavedSnack) {
     const next = { kind: 'snack' as const, id: snack.id }
     setLastCrunch(next)
@@ -254,6 +313,20 @@ export function SavedSnacks({
         >
           New pack
         </button>
+        <button
+          type="button"
+          className={picking ? 'vocab-quick-btn is-on' : 'vocab-quick-btn'}
+          aria-pressed={picking}
+          onClick={() => {
+            setPicking((on) => !on)
+            setPicked([])
+          }}
+        >
+          {picking ? 'Done' : 'Select'}
+        </button>
+        <button type="button" className="vocab-quick-btn" onClick={crunchDue}>
+          {dueCount > 0 ? `Due · ${dueCount}` : 'Due'}
+        </button>
       </div>
       <input
         type="search"
@@ -315,7 +388,8 @@ export function SavedSnacks({
           const langHit = lang === 'all' || members.length === 0 || members.some((snack) => snack.speechLang === lang)
           if (shown.length === 0 && !(titleHit && langHit) && needle.length > 0) return null
           if (shown.length === 0 && !langHit) return null
-          const open = needle.length > 0 || openIds.includes(pack.id)
+          const open = picking || needle.length > 0 || openIds.includes(pack.id)
+          const memberIds = members.map((snack) => snack.id)
           const renaming = editing?.kind === 'pack' && editing.id === pack.id
           return (
             <article key={pack.id} className="vocab-pack">
@@ -331,6 +405,15 @@ export function SavedSnacks({
                 />
               ) : (
                 <div className="vocab-pack__head">
+                  {picking ? (
+                    <input
+                      type="checkbox"
+                      className="vocab-pick"
+                      checked={memberIds.length > 0 && memberIds.every((id) => picked.includes(id))}
+                      aria-label={`Select all snacks in ${pack.title}`}
+                      onChange={() => togglePack(memberIds)}
+                    />
+                  ) : null}
                   <div className="vocab-snack__copy">
                     <p className="vocab-snack__title">{pack.title}</p>
                     <p className="ds-subtitle">{packMeta(members)}</p>
@@ -420,6 +503,8 @@ export function SavedSnacks({
                         onCancelRename={cancelRename}
                         onRestudy={() => playSnack(snack)}
                         onDelete={() => void removeSnack(snack)}
+                        picked={picking ? picked.includes(snack.id) : undefined}
+                        onPick={picking ? () => togglePick(snack.id) : undefined}
                         extraAction={{
                           title: 'Remove from pack',
                           onClick: () => void takeOut(pack, snack.id),
@@ -437,7 +522,10 @@ export function SavedSnacks({
           <LooseSnacks
             snacks={visibleSnacks(loose, '', needle, lang)}
             grouped={packs.length > 0}
-            open={packs.length === 0 || needle.length > 0 || openIds.includes('loose')}
+            open={picking || packs.length === 0 || needle.length > 0 || openIds.includes('loose')}
+            picking={picking}
+            picked={picked}
+            onPick={togglePick}
             onToggle={() =>
               setOpenIds((current) =>
                 current.includes('loose') ? current.filter((id) => id !== 'loose') : [...current, 'loose'],
@@ -458,6 +546,18 @@ export function SavedSnacks({
           />
         ) : null}
       </Stack>
+
+      {picking ? (
+        <div className="vocab-basket">
+          <p className="vocab-basket__count">{picked.length} selected</p>
+          <Button size="sm" className="btn-pop" aria-label="Crunch selected" disabled={picked.length === 0} onClick={crunchPicked}>
+            Crunch
+          </Button>
+          <Button size="sm" variant="quiet" aria-label="Delete selected" disabled={picked.length === 0} onClick={() => void deletePicked()}>
+            Delete
+          </Button>
+        </div>
+      ) : null}
 
       <PackEditorModal
         editor={editor}
@@ -627,6 +727,9 @@ function LooseSnacks({
   snacks,
   grouped,
   open,
+  picking,
+  picked,
+  onPick,
   onToggle,
   editing,
   draftTitle,
@@ -644,6 +747,9 @@ function LooseSnacks({
   snacks: SavedSnack[]
   grouped: boolean
   open: boolean
+  picking: boolean
+  picked: string[]
+  onPick: (id: string) => void
   onToggle: () => void
   editing: { kind: 'snack' | 'pack'; id: string } | null
   draftTitle: string
@@ -688,6 +794,8 @@ function LooseSnacks({
               onCancelRename={onCancelRename}
               onRestudy={() => onRestudy(snack)}
               onDelete={() => onDelete(snack)}
+              picked={picking ? picked.includes(snack.id) : undefined}
+              onPick={picking ? () => onPick(snack.id) : undefined}
             />
           ))}
         </Stack>
@@ -732,6 +840,8 @@ function SnackRow({
   onRestudy,
   onDelete,
   extraAction,
+  picked,
+  onPick,
 }: {
   snack: SavedSnack
   editing: boolean
@@ -747,6 +857,8 @@ function SnackRow({
   onRestudy: () => void
   onDelete?: () => void
   extraAction?: { title: string; onClick: () => void }
+  picked?: boolean
+  onPick?: () => void
 }) {
   const count = snack.questions.length
   return (
@@ -763,9 +875,20 @@ function SnackRow({
         />
       ) : (
         <>
-          <button type="button" className="vocab-snack__title vocab-line__title vocab-line__open" onClick={onRestudy}>
-            {snack.title}
-          </button>
+          <div className="vocab-line__lead">
+            {onPick ? (
+              <input
+                type="checkbox"
+                className="vocab-pick"
+                checked={picked === true}
+                aria-label={`Select ${snack.title}`}
+                onChange={onPick}
+              />
+            ) : null}
+            <button type="button" className="vocab-snack__title vocab-line__title vocab-line__open" onClick={onRestudy}>
+              {snack.title}
+            </button>
+          </div>
           <div className="vocab-line__meta">
           <p className="ds-subtitle vocab-line__count">
             {count === 0 ? 'Saved list' : `${count} question${count === 1 ? '' : 's'}`}

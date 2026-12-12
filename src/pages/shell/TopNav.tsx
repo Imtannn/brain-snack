@@ -6,6 +6,7 @@ import { useGeminiKey } from '../../lib/auth/GeminiKeyProvider'
 import { useTheme } from '../../theme/ThemeProvider'
 import { LoginModal } from '../vocabulary/LoginModal'
 import { SettingsModal } from '../vocabulary/SettingsModal'
+import { StreakBar } from '../vocabulary/StreakBar'
 
 export function TopNav({
   showHome = false,
@@ -134,6 +135,7 @@ export function TopNav({
           ) : null}
         </div>
       </div>
+      <StreakBar userId={!ready ? null : user?.uid ?? 'local'} />
 
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
       <SettingsModal
