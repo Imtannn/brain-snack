@@ -10,7 +10,7 @@ import {
   type SavedPack,
 } from '../../lib/snacks/packRecord'
 import { questionTotal, snackWithRecall, type SavedSnack } from '../../lib/snacks/snackRecord'
-import { findWordHomes } from '../../lib/snacks/wordLookup'
+import { findWordHomes, type WordHome } from '../../lib/snacks/wordLookup'
 import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import { MAX_SECONDS, MIN_SECONDS } from '../../lib/vocabulary/constants'
 import { countDue, readMemory, snackFromDue } from '../../lib/vocabulary/memory'
@@ -19,6 +19,7 @@ import {
   deletePack,
   deleteSnack,
   ensureSnack,
+  findSavedWords,
   listPacks,
   listSnackRecall,
   listSnacks,
@@ -50,6 +51,7 @@ export function SavedSnacks({
   const [editor, setEditor] = useState<PackEditor | null>(null)
   const [query, setQuery] = useState('')
   const [checkingWords, setCheckingWords] = useState(false)
+  const [remoteHomes, setRemoteHomes] = useState<WordHome[]>([])
   const [lang, setLang] = useState<'all' | SpeechLang>('all')
   const [openIds, setOpenIds] = useState<string[]>([])
   const [menuKey, setMenuKey] = useState<string | null>(null)
@@ -358,31 +360,44 @@ export function SavedSnacks({
     }
   }
 
-  const wordsRequested = useRef(false)
-
   useEffect(() => {
-    if (!query.trim() || wordsRequested.current) return
-    if (!snacks.some((snack) => snack.questions.length === 0 && !snack.recall?.length)) return
-    wordsRequested.current = true
+    const typed = query.trim()
+    if (!typed) {
+      setRemoteHomes([])
+      setCheckingWords(false)
+      return
+    }
+    let active = true
     setCheckingWords(true)
-    void listSnackRecall()
-      .then((rows) => {
-        const byId = new Map(rows.map((row) => [row.id, row.recall]))
-        setSnacks((current) =>
-          current.map((snack) => {
-            const recall = byId.get(snack.id)
-            return recall && recall.length > 0 ? { ...snack, recall } : snack
-          }),
-        )
-      })
-      .catch(() => {
-        // The words already on screen can still be matched.
-      })
-      .finally(() => setCheckingWords(false))
-  }, [query, snacks])
+    const timer = window.setTimeout(() => {
+      void findSavedWords(typed)
+        .then((hits) => {
+          if (!active) return
+          setRemoteHomes(
+            hits.map((hit) => ({
+              snackId: hit.id,
+              snackTitle: hit.title,
+              packTitles: packs.filter((pack) => pack.snackIds.includes(hit.id)).map((pack) => pack.title),
+              prompt: hit.prompt,
+              correctLabel: hit.correctLabel,
+            })),
+          )
+        })
+        .catch(() => {
+          if (active) setRemoteHomes([])
+        })
+        .finally(() => {
+          if (active) setCheckingWords(false)
+        })
+    }, 250)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [query, packs])
 
   const needle = query.trim().toLowerCase()
-  const homes = findWordHomes(snacks, packs, query)
+  const homes = mergeHomes(findWordHomes(snacks, packs, query), remoteHomes)
   const wordIds = new Set(homes.map((home) => home.snackId))
   const shownHomes = homes.slice(0, 20)
   const languages = SPEECH_LANGS.filter((item) => snacks.some((snack) => snack.speechLang === item.id))
@@ -1157,6 +1172,18 @@ function writeLastCrunch(value: LastCrunch): void {
   } catch {
     // The continue row still updates for this visit.
   }
+}
+
+function mergeHomes(local: readonly WordHome[], remote: readonly WordHome[]): WordHome[] {
+  const seen = new Set(local.map((home) => `${home.snackId}\n${home.prompt}\n${home.correctLabel}`))
+  const homes = [...local]
+  for (const home of remote) {
+    const key = `${home.snackId}\n${home.prompt}\n${home.correctLabel}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    homes.push(home)
+  }
+  return homes
 }
 
 function visibleSnacks(

@@ -14,6 +14,7 @@ const updateSnack = vi.fn()
 vi.mock('../../../lib/snacks/store', () => ({
   listSnacks: () => listSnacks(),
   listSnackRecall: async () => [],
+  findSavedWords: async () => [],
   listPacks: () => listPacks(),
   savePack: (...args: unknown[]) => savePack(...args),
   updatePack: (...args: unknown[]) => updatePack(...args),

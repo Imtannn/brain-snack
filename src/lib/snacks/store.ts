@@ -2,6 +2,7 @@ import { uid } from '../core/uid'
 import {
   apiDeletePack,
   apiDeleteSnack,
+  apiFindSnackWords,
   apiGetSnack,
   apiListPacks,
   apiListSnackRecall,
@@ -153,6 +154,21 @@ export async function listSnacks(userId: string): Promise<SavedSnack[]> {
     return snacks
   }
   return readAllLocal(userId).sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function findSavedWords(
+  query: string,
+): Promise<{ id: string; title: string; prompt: string; correctLabel: string }[]> {
+  const typed = query.trim()
+  if (!typed || !cloudSession()) return []
+  const hits = await apiFindSnackWords(typed)
+  return hits.flatMap((hit) => {
+    if (!hit || typeof hit.id !== 'string' || !hit.id || typeof hit.title !== 'string') return []
+    const prompt = typeof hit.prompt === 'string' ? hit.prompt : ''
+    const correctLabel = typeof hit.correctLabel === 'string' ? hit.correctLabel : ''
+    if (!prompt && !correctLabel) return []
+    return [{ id: hit.id, title: hit.title, prompt, correctLabel }]
+  })
 }
 
 export async function listSnackRecall(): Promise<{ id: string; recall: SnackRecall[] }[]> {

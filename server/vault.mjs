@@ -201,6 +201,113 @@ export async function listSnacks(user) {
   }, false)
 }
 
+function likePattern(value) {
+  return `%${String(value).replace(/[\\%_]/g, (char) => `\\${char}`)}%`
+}
+
+function matchingCard(rawText, needle) {
+  const folded = needle.trim().toLowerCase()
+  if (!folded || typeof rawText !== 'string') return null
+  const line = rawText.split('\n').find((item) => item.toLowerCase().includes(folded))
+  if (!line) return null
+  const parts = line.trim().split(/[:：]/)
+  if (parts.length < 2) return { prompt: line.trim().slice(0, 180), correctLabel: '' }
+  const prompt = parts[0]?.trim() ?? ''
+  const correctLabel = parts.slice(1).join(':').trim()
+  if (!prompt) return null
+  return { prompt, correctLabel }
+}
+
+function cardsFromStored(row, needle) {
+  const hits = Array.isArray(row.hits) ? row.hits : []
+  const cards = []
+  for (const hit of hits) {
+    const prompt = typeof hit?.prompt === 'string' ? hit.prompt : ''
+    const correctLabel = typeof hit?.correctLabel === 'string' ? hit.correctLabel : ''
+    if (!prompt && !correctLabel) continue
+    cards.push({ id: row.id, title: row.title, prompt, correctLabel })
+  }
+  if (cards.length === 0) {
+    const card = matchingCard(row.raw_text, needle)
+    if (card) cards.push({ id: row.id, title: row.title, ...card })
+  }
+  return cards.slice(0, 5)
+}
+
+export async function findSnackWords(user, query) {
+  const needle = String(query || '').trim()
+  if (!needle) return []
+  const ownerId = user.id
+  const email = user.email
+  const pattern = likePattern(needle)
+  if (usePostgres()) {
+    const { rows } = await getPool().query(
+      `select s.id, s.title, s.raw_text,
+              coalesce((
+                select jsonb_agg(jsonb_build_object(
+                  'prompt', item->>'prompt',
+                  'correctLabel', item->>'correctLabel'
+                ))
+                from jsonb_array_elements(s.questions) item
+                where coalesce(item->>'prompt', '') ilike $3 escape '\\'
+                   or coalesce(item->>'correctLabel', '') ilike $3 escape '\\'
+              ), '[]'::jsonb) as hits
+       from snacks s
+       join users u on u.id = s.owner_id
+       where (u.email = $1 or s.owner_id = $2)
+         and (
+           s.raw_text ilike $3 escape '\\'
+           or exists (
+             select 1 from jsonb_array_elements(s.questions) item
+             where coalesce(item->>'prompt', '') ilike $3 escape '\\'
+                or coalesce(item->>'correctLabel', '') ilike $3 escape '\\'
+           )
+         )
+       order by s.created_at desc
+       limit 20`,
+      [email, ownerId, pattern],
+    )
+    return rows.flatMap((row) => cardsFromStored(row, needle))
+  }
+  return withFile((data) => {
+    const ids = ownerIds(data, ownerId, email)
+    const folded = needle.toLowerCase()
+    return data.snacks
+      .filter((snack) => ids.has(snack.owner_id))
+      .filter((snack) => {
+        const raw = typeof snack.raw_text === 'string' ? snack.raw_text.toLowerCase() : ''
+        if (raw.includes(folded)) return true
+        const questions = Array.isArray(snack.questions) ? snack.questions : []
+        return questions.some((item) => {
+          const prompt = typeof item?.prompt === 'string' ? item.prompt.toLowerCase() : ''
+          const correctLabel = typeof item?.correctLabel === 'string' ? item.correctLabel.toLowerCase() : ''
+          return prompt.includes(folded) || correctLabel.includes(folded)
+        })
+      })
+      .slice(0, 20)
+      .flatMap((snack) =>
+        cardsFromStored(
+          {
+            id: snack.id,
+            title: snack.title,
+            raw_text: snack.raw_text,
+            hits: (Array.isArray(snack.questions) ? snack.questions : [])
+              .filter((item) => {
+                const prompt = typeof item?.prompt === 'string' ? item.prompt.toLowerCase() : ''
+                const correctLabel = typeof item?.correctLabel === 'string' ? item.correctLabel.toLowerCase() : ''
+                return prompt.includes(folded) || correctLabel.includes(folded)
+              })
+              .map((item) => ({
+                prompt: typeof item?.prompt === 'string' ? item.prompt : '',
+                correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
+              })),
+          },
+          needle,
+        ),
+      )
+  }, false)
+}
+
 export async function getSnack(user, id) {
   const ownerId = user.id
   const email = user.email

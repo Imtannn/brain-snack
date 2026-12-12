@@ -117,6 +117,13 @@ export async function apiListSnackRecall() {
   return data.snacks
 }
 
+export async function apiFindSnackWords(query: string) {
+  const data = await api<{ hits: { id: string; title: string; prompt: string; correctLabel: string }[] }>(
+    `/api/snacks/find?q=${encodeURIComponent(query)}`,
+  )
+  return data.hits
+}
+
 export async function apiGetSnack(id: string): Promise<CloudSnack> {
   const data = await api<{ snack: CloudSnack }>(`/api/snacks/${encodeURIComponent(id)}`)
   return data.snack

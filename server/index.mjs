@@ -13,6 +13,7 @@ import {
   deleteSession,
   deletePack,
   deleteSnack,
+  findSnackWords,
   getSettings,
   getSnack,
   listPacks,
@@ -139,6 +140,20 @@ app.get('/api/snacks/recall', async (c) => {
           correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
         }))
         .filter((item) => item.prompt && item.correctLabel),
+    })),
+  })
+})
+
+app.get('/api/snacks/find', async (c) => {
+  const user = await userFromRequest(c)
+  if (!user) return jsonError(c, 401, 'Log in to open your Snack Vault.')
+  const hits = await findSnackWords(user, c.req.query('q') || '')
+  return c.json({
+    hits: hits.map((hit) => ({
+      id: hit.id,
+      title: hit.title,
+      prompt: hit.prompt,
+      correctLabel: hit.correctLabel,
     })),
   })
 })
