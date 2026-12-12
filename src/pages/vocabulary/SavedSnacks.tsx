@@ -10,6 +10,7 @@ import {
   type SavedPack,
 } from '../../lib/snacks/packRecord'
 import { questionTotal, snackWithRecall, type SavedSnack } from '../../lib/snacks/snackRecord'
+import { findWordHomes } from '../../lib/snacks/wordLookup'
 import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import { MAX_SECONDS, MIN_SECONDS } from '../../lib/vocabulary/constants'
 import { countDue, readMemory, snackFromDue } from '../../lib/vocabulary/memory'
@@ -48,6 +49,7 @@ export function SavedSnacks({
   const [renameError, setRenameError] = useState('')
   const [editor, setEditor] = useState<PackEditor | null>(null)
   const [query, setQuery] = useState('')
+  const [checkingWords, setCheckingWords] = useState(false)
   const [lang, setLang] = useState<'all' | SpeechLang>('all')
   const [openIds, setOpenIds] = useState<string[]>([])
   const [menuKey, setMenuKey] = useState<string | null>(null)
@@ -356,7 +358,33 @@ export function SavedSnacks({
     }
   }
 
+  const wordsRequested = useRef(false)
+
+  useEffect(() => {
+    if (!query.trim() || wordsRequested.current) return
+    if (!snacks.some((snack) => snack.questions.length === 0 && !snack.recall?.length)) return
+    wordsRequested.current = true
+    setCheckingWords(true)
+    void listSnackRecall()
+      .then((rows) => {
+        const byId = new Map(rows.map((row) => [row.id, row.recall]))
+        setSnacks((current) =>
+          current.map((snack) => {
+            const recall = byId.get(snack.id)
+            return recall && recall.length > 0 ? { ...snack, recall } : snack
+          }),
+        )
+      })
+      .catch(() => {
+        // The words already on screen can still be matched.
+      })
+      .finally(() => setCheckingWords(false))
+  }, [query, snacks])
+
   const needle = query.trim().toLowerCase()
+  const homes = findWordHomes(snacks, packs, query)
+  const wordIds = new Set(homes.map((home) => home.snackId))
+  const shownHomes = homes.slice(0, 20)
   const languages = SPEECH_LANGS.filter((item) => snacks.some((snack) => snack.speechLang === item.id))
   const continueTarget = resolveContinue(lastCrunch, snacks, packs, playSnack, crunchPack)
 
@@ -399,11 +427,32 @@ export function SavedSnacks({
       <input
         type="search"
         className="vocab-vault-search"
-        placeholder="Search snacks"
-        aria-label="Search snacks"
+        placeholder="Paste a word to see where it’s saved"
+        aria-label="Find a saved word"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
       />
+      {needle ? (
+        <div className="vocab-word-hits" aria-live="polite">
+          {checkingWords && homes.length === 0 ? <p className="ds-subtitle">Checking saved words…</p> : null}
+          {!checkingWords && homes.length === 0 && !titleMatches(snacks, packs, needle) ? (
+            <p className="ds-subtitle">That word isn’t saved in a snack yet.</p>
+          ) : null}
+          {shownHomes.map((home) => (
+            <article key={`${home.snackId}:${home.prompt}:${home.correctLabel}`} className="vocab-word-hit">
+              <p className="vocab-snack__title">{home.prompt}</p>
+              <p className="ds-subtitle">{home.correctLabel}</p>
+              <p className="ds-subtitle">Snack · {home.snackTitle}</p>
+              <p className="ds-subtitle">
+                {home.packTitles.length > 0 ? `Pack · ${home.packTitles.join(', ')}` : 'Not in a pack'}
+              </p>
+            </article>
+          ))}
+          {homes.length > shownHomes.length ? (
+            <p className="ds-subtitle">Showing {shownHomes.length} of {homes.length} matches.</p>
+          ) : null}
+        </div>
+      ) : null}
       {languages.length > 1 ? (
         <div className="vocab-vault-filters" role="group" aria-label="Language">
           <button
@@ -452,7 +501,7 @@ export function SavedSnacks({
       <Stack gap="3">
         {packs.map((pack) => {
           const members = packMembers(pack, snacks)
-          const shown = visibleSnacks(members, pack.title, needle, lang)
+          const shown = visibleSnacks(members, pack.title, needle, lang, wordIds)
           const titleHit = needle.length > 0 && pack.title.toLowerCase().includes(needle)
           const langHit = lang === 'all' || members.length === 0 || members.some((snack) => snack.speechLang === lang)
           if (shown.length === 0 && !(titleHit && langHit) && needle.length > 0) return null
@@ -587,9 +636,9 @@ export function SavedSnacks({
           )
         })}
 
-        {visibleSnacks(loose, '', needle, lang).length > 0 ? (
+        {visibleSnacks(loose, '', needle, lang, wordIds).length > 0 ? (
           <LooseSnacks
-            snacks={visibleSnacks(loose, '', needle, lang)}
+            snacks={visibleSnacks(loose, '', needle, lang, wordIds)}
             grouped={packs.length > 0}
             open={picking || packs.length === 0 || needle.length > 0 || openIds.includes('loose')}
             picking={picking}
@@ -1115,13 +1164,23 @@ function visibleSnacks(
   groupTitle: string,
   needle: string,
   lang: 'all' | SpeechLang,
+  wordIds: ReadonlySet<string>,
 ): SavedSnack[] {
   const titleHit = needle.length > 0 && groupTitle.toLowerCase().includes(needle)
   return snacks.filter((snack) => {
     if (lang !== 'all' && snack.speechLang !== lang) return false
     if (!needle || titleHit) return true
+    if (wordIds.has(snack.id)) return true
     return snack.title.toLowerCase().includes(needle)
   })
+}
+
+function titleMatches(snacks: readonly SavedSnack[], packs: readonly SavedPack[], needle: string): boolean {
+  if (!needle) return false
+  return (
+    snacks.some((snack) => snack.title.toLowerCase().includes(needle)) ||
+    packs.some((pack) => pack.title.toLowerCase().includes(needle))
+  )
 }
 
 function resolveContinue(

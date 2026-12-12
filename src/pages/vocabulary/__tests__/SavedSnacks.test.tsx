@@ -102,6 +102,29 @@ describe('SavedSnacks packs', () => {
     await waitFor(() => expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(20))
   })
 
+  it('shows the snack and packs that already contain a pasted word', async () => {
+    listPacks.mockResolvedValue([
+      {
+        id: 'pack-1',
+        ownerId: 'user-a',
+        title: 'DE',
+        snackIds: ['aller'],
+        createdAt: 1,
+      },
+    ])
+    render(
+      <ThemeProvider>
+        <SavedSnacks uid="user-a" onRestudy={vi.fn()} />
+      </ThemeProvider>,
+    )
+    expect(await screen.findByText('ALLER')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Find a saved word'), { target: { value: 'aller' } })
+    expect(await screen.findByText('Snack · ALLER')).toBeTruthy()
+    expect(screen.getByText('Pack · DE')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText('Find a saved word'), { target: { value: 'papillon' } })
+    expect(await screen.findByText('That word isn’t saved in a snack yet.')).toBeTruthy()
+  })
+
   it('filters the add-snacks list as the name is typed', async () => {
     listPacks.mockResolvedValue([
       {

@@ -1112,6 +1112,23 @@
   font: inherit;
 }
 
+.vocab-word-hits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.vocab-word-hit {
+  padding: var(--space-3) var(--space-4);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.vocab-word-hit p {
+  margin: 0;
+}
+
 .vocab-vault-filters {
   display: flex;
   flex-wrap: wrap;
@@ -1378,6 +1395,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.vocab-save-packs {
+  max-height: 16rem;
+  overflow: auto;
 }
 
 .vocab-pack-picks legend {
