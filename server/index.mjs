@@ -16,6 +16,7 @@ import {
   getSettings,
   getSnack,
   listPacks,
+  listSnackRecall,
   listSnacks,
   patchSnack,
   putSettings,
@@ -125,6 +126,23 @@ app.get('/api/snacks', async (c) => {
   return c.json({ snacks: (await listSnacks(user)).map(mapSnackSummary) })
 })
 
+app.get('/api/snacks/recall', async (c) => {
+  const user = await userFromRequest(c)
+  if (!user) return jsonError(c, 401, 'Log in to open your Snack Vault.')
+  const rows = await listSnackRecall(user)
+  return c.json({
+    snacks: rows.map((row) => ({
+      id: row.id,
+      recall: (Array.isArray(row.recall) ? row.recall : [])
+        .map((item) => ({
+          prompt: typeof item?.prompt === 'string' ? item.prompt : '',
+          correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
+        }))
+        .filter((item) => item.prompt && item.correctLabel),
+    })),
+  })
+})
+
 app.get('/api/snacks/:id', async (c) => {
   const user = await userFromRequest(c)
   if (!user) return jsonError(c, 401, 'Log in to open your Snack Vault.')
@@ -229,7 +247,6 @@ app.put('/api/settings', async (c) => {
 })
 
 function mapSnackSummary(row) {
-  const recall = Array.isArray(row.recall) ? row.recall : []
   return {
     id: row.id,
     ownerId: row.owner_id,
@@ -238,13 +255,8 @@ function mapSnackSummary(row) {
     seconds: row.seconds,
     createdAt: Number(row.created_at),
     questions: [],
-    questionCount: Number(row.question_count) || recall.length || 0,
-    recall: recall
-      .map((item) => ({
-        prompt: typeof item?.prompt === 'string' ? item.prompt : '',
-        correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
-      }))
-      .filter((item) => item.prompt && item.correctLabel),
+    questionCount: Number(row.question_count) || 0,
+    hasRawText: row.has_raw_text === true,
     model: row.model,
     smartAnswers: row.smart_answers === true,
     speechLang: row.speech_lang || undefined,

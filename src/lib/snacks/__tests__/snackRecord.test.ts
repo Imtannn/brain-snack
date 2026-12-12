@@ -37,6 +37,14 @@ describe('saved snack records', () => {
       smartAnswers: true,
     })?.smartAnswers).toBe(true)
     expect(toSavedSnack('abc', { title: 'Missing questions', ownerId: 'user-1', questions: [] })).toBeNull()
+    expect(toSavedSnack('saved-list', {
+      ownerId: 'user-1',
+      title: 'Café',
+      rawText: '',
+      questions: [],
+      questionCount: 0,
+      hasRawText: true,
+    })?.title).toBe('Café')
   })
 
   it('keeps a study language on the snack', () => {

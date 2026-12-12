@@ -13,6 +13,7 @@ const updateSnack = vi.fn()
 
 vi.mock('../../../lib/snacks/store', () => ({
   listSnacks: () => listSnacks(),
+  listSnackRecall: async () => [],
   listPacks: () => listPacks(),
   savePack: (...args: unknown[]) => savePack(...args),
   updatePack: (...args: unknown[]) => updatePack(...args),
@@ -77,7 +78,7 @@ describe('SavedSnacks packs', () => {
     await waitFor(() => expect(savePack).toHaveBeenCalledWith('user-a', 'French verbs', ['aller', 'avoir']))
     expect(await screen.findByText('French verbs')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Crunch pack' }))
-    expect(onRestudy).toHaveBeenCalled()
+    await waitFor(() => expect(onRestudy).toHaveBeenCalled())
     expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('French verbs')
     expect(onRestudy.mock.calls[0]?.[0]?.questions).toHaveLength(2)
     expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(12)
@@ -98,7 +99,7 @@ describe('SavedSnacks packs', () => {
     expect(await screen.findByText('French verbs')).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Seconds per word in French verbs'), { target: { value: '20' } })
     fireEvent.click(screen.getByRole('button', { name: 'Crunch pack' }))
-    expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(20)
+    await waitFor(() => expect(onRestudy.mock.calls[0]?.[0]?.seconds).toBe(20))
   })
 
   it('filters the add-snacks list as the name is typed', async () => {
@@ -155,7 +156,7 @@ describe('SavedSnacks packs', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all snacks in French verbs' }))
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select AVOIR' }))
     fireEvent.click(screen.getByRole('button', { name: 'Crunch selected' }))
-    expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('2 snacks')
+    await waitFor(() => expect(onRestudy.mock.calls[0]?.[0]?.title).toBe('2 snacks'))
     expect(onRestudy.mock.calls[0]?.[0]?.questions).toHaveLength(2)
     fireEvent.click(screen.getByRole('button', { name: 'Delete selected' }))
     await waitFor(() => expect(deleteSnack).toHaveBeenCalledWith('user-a', 'aller'))

@@ -16,6 +16,8 @@ export type SavedSnack = {
   questions: QuizQuestion[]
   /** How many bites are stored, even when the full quiz has not been downloaded. */
   questionCount?: number
+  /** The paste is stored, even when this copy only has the title and the count. */
+  hasRawText?: boolean
   /** Prompt and meaning only, so Due can count without downloading every choice. */
   recall?: SnackRecall[]
   model: string | null
@@ -73,8 +75,9 @@ export function toSavedSnack(id: string, data: unknown): SavedSnack | null {
     typeof record.questionCount === 'number' && Number.isFinite(record.questionCount)
       ? Math.max(0, Math.round(record.questionCount))
       : questions.length || recall.length
+  const hasRawText = record.hasRawText === true || rawText.trim().length > 0
   if (!title || !ownerId) return null
-  if (questions.length === 0 && rawText.trim().length === 0 && questionCount === 0) return null
+  if (questions.length === 0 && !hasRawText && questionCount === 0) return null
   return {
     id,
     ownerId,
@@ -84,6 +87,7 @@ export function toSavedSnack(id: string, data: unknown): SavedSnack | null {
     createdAt,
     questions,
     questionCount,
+    hasRawText,
     recall,
     model,
     smartAnswers,

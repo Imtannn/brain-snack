@@ -4,6 +4,7 @@ import {
   apiDeleteSnack,
   apiGetSnack,
   apiListPacks,
+  apiListSnackRecall,
   apiListSnacks,
   apiPatchSnack,
   apiPutPack,
@@ -12,7 +13,7 @@ import {
 } from '../api/client'
 import { accountId } from '../auth/localAccounts'
 import { dropSnackFromPacks, toSavedPack, type SavedPack } from './packRecord'
-import { toSavedSnack, type SavedSnack } from './snackRecord'
+import { toSavedSnack, type SavedSnack, type SnackRecall } from './snackRecord'
 import type { SnackDraft } from './types'
 
 const storageKey = (userId: string) => `brain-snack.snacks.${userId}`
@@ -101,9 +102,26 @@ export async function updateSnack(
     )
     return
   }
+  if (cloudSession() && patch.questions !== undefined) {
+    const row = await apiGetSnack(id)
+    const full = toSavedSnack(id, { ...row, ownerId: row.ownerId || userId })
+    if (!full) throw new Error('Could not save that snack.')
+    const next = toSavedSnack(id, { ...full, ...patch, ownerId: userId })
+    if (!next) throw new Error('Could not save that snack.')
+    await upsertCloud(next)
+    const stored = stripSnack(next)
+    const listed = readAllLocal(userId)
+    cacheLocal(
+      userId,
+      listed.some((snack) => snack.id === id)
+        ? listed.map((snack) => (snack.id === id ? stored : snack))
+        : [stored, ...listed],
+    )
+    return
+  }
   const listed = await listSnacks(userId)
   const current = listed.find((snack) => snack.id === id)
-  if (!current) return
+  if (!current) throw new Error('Could not save that snack.')
   const next = toSavedSnack(id, { ...current, ...patch, ownerId: userId })
   if (!next) throw new Error('Could not save that snack.')
   await upsertCloud(next)
@@ -137,6 +155,20 @@ export async function listSnacks(userId: string): Promise<SavedSnack[]> {
   return readAllLocal(userId).sort((a, b) => b.createdAt - a.createdAt)
 }
 
+export async function listSnackRecall(): Promise<{ id: string; recall: SnackRecall[] }[]> {
+  if (!cloudSession()) return []
+  const rows = await apiListSnackRecall()
+  return rows.flatMap((row) => {
+    if (!row || typeof row.id !== 'string' || !row.id) return []
+    const recall = (Array.isArray(row.recall) ? row.recall : []).flatMap((item) => {
+      if (!item || typeof item.prompt !== 'string' || typeof item.correctLabel !== 'string') return []
+      if (!item.prompt.trim() || !item.correctLabel.trim()) return []
+      return [{ prompt: item.prompt, correctLabel: item.correctLabel }]
+    })
+    return [{ id: row.id, recall }]
+  })
+}
+
 export async function ensureSnack(userId: string, snack: SavedSnack): Promise<SavedSnack> {
   if (snack.questions.length > 0 || !cloudSession()) return snack
   const row = await apiGetSnack(snack.id)
@@ -146,15 +178,15 @@ export async function ensureSnack(userId: string, snack: SavedSnack): Promise<Sa
 }
 
 function stripSnack(snack: SavedSnack): SavedSnack {
-  if (snack.questions.length === 0) return snack
+  const hasRawText = snack.hasRawText === true || snack.rawText.trim().length > 0
+  const questionCount = snack.questions.length || snack.questionCount || snack.recall?.length || 0
   return {
     ...snack,
     rawText: '',
     questions: [],
-    questionCount: snack.questions.length,
-    recall: snack.recall?.length
-      ? snack.recall
-      : snack.questions.map((question) => ({ prompt: question.prompt, correctLabel: question.correctLabel })),
+    recall: undefined,
+    hasRawText,
+    questionCount,
   }
 }
 
@@ -224,7 +256,7 @@ export async function updatePack(
 ): Promise<void> {
   const listed = await listPacks(userId)
   const current = listed.find((pack) => pack.id === id)
-  if (!current) return
+  if (!current) throw new Error('That pack is no longer in your vault.')
   const next = toSavedPack(id, { ...current, ...patch, ownerId: userId })
   if (!next) throw new Error('Could not save that pack.')
   await upsertCloudPack(next)

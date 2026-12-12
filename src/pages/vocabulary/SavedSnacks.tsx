@@ -19,6 +19,7 @@ import {
   deleteSnack,
   ensureSnack,
   listPacks,
+  listSnackRecall,
   listSnacks,
   readCachedPacks,
   readCachedSnacks,
@@ -70,12 +71,21 @@ export function SavedSnacks({
       if (showLoading) setLoading(true)
       try {
         const nextSnacks = await listSnacks(uid)
-        const nextPacks = await listPacks(uid).catch(() => [] as SavedPack[])
+        const nextPacks = await listPacks(uid).catch(() => null)
         if (!active) return
         setSnacks(nextSnacks)
-        setPacks(nextPacks)
+        if (nextPacks) setPacks(nextPacks)
         setDueCount(countDue(nextSnacks.map(snackWithRecall), readMemory(uid), Date.now()))
         setError('')
+        const recalled = await listSnackRecall().catch(() => null)
+        if (!active || !recalled) return
+        const byId = new Map(recalled.map((row) => [row.id, row.recall]))
+        const applyRecall = (snack: SavedSnack) => {
+          const recall = byId.get(snack.id)
+          return recall && recall.length > 0 ? { ...snack, recall } : snack
+        }
+        setSnacks((current) => current.map(applyRecall))
+        setDueCount(countDue(nextSnacks.map(applyRecall).map(snackWithRecall), readMemory(uid), Date.now()))
       } catch (err: unknown) {
         if (!active) return
         if (showLoading) setError(snackErrorMessage(err))

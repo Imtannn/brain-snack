@@ -110,6 +110,13 @@ export async function apiListSnacks() {
   return data.snacks
 }
 
+export async function apiListSnackRecall() {
+  const data = await api<{ snacks: { id: string; recall: { prompt: string; correctLabel: string }[] }[] }>(
+    '/api/snacks/recall',
+  )
+  return data.snacks
+}
+
 export async function apiGetSnack(id: string): Promise<CloudSnack> {
   const data = await api<{ snack: CloudSnack }>(`/api/snacks/${encodeURIComponent(id)}`)
   return data.snack
@@ -166,6 +173,7 @@ export type CloudSnack = {
   createdAt: number
   questions: unknown
   questionCount?: number
+  hasRawText?: boolean
   recall?: { prompt: string; correctLabel: string }[]
   model: string | null
   smartAnswers: boolean

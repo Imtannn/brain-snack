@@ -183,13 +183,7 @@ export async function listSnacks(user) {
     const { rows } = await getPool().query(
       `select s.id, s.owner_id, s.title, s.seconds, s.created_at, s.model, s.smart_answers, s.speech_lang,
               coalesce(jsonb_array_length(s.questions), 0)::int as question_count,
-              coalesce((
-                select jsonb_agg(jsonb_build_object(
-                  'prompt', item->>'prompt',
-                  'correctLabel', item->>'correctLabel'
-                ))
-                from jsonb_array_elements(s.questions) item
-              ), '[]'::jsonb) as recall
+              (char_length(s.raw_text) > 0) as has_raw_text
        from snacks s
        join users u on u.id = s.owner_id
        where u.email = $1 or s.owner_id = $2
@@ -272,13 +266,46 @@ function summarizeStoredSnack(snack) {
     smart_answers: snack.smart_answers,
     speech_lang: snack.speech_lang,
     question_count: questions.length,
-    recall: questions
-      .map((item) => ({
-        prompt: typeof item?.prompt === 'string' ? item.prompt : '',
-        correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
-      }))
-      .filter((item) => item.prompt && item.correctLabel),
+    has_raw_text: typeof snack.raw_text === 'string' && snack.raw_text.trim().length > 0,
   }
+}
+
+function recallFromQuestions(questions) {
+  if (!Array.isArray(questions)) return []
+  return questions
+    .map((item) => ({
+      prompt: typeof item?.prompt === 'string' ? item.prompt : '',
+      correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
+    }))
+    .filter((item) => item.prompt && item.correctLabel)
+}
+
+export async function listSnackRecall(user) {
+  const ownerId = user.id
+  const email = user.email
+  if (usePostgres()) {
+    const { rows } = await getPool().query(
+      `select s.id,
+              coalesce((
+                select jsonb_agg(jsonb_build_object(
+                  'prompt', item->>'prompt',
+                  'correctLabel', item->>'correctLabel'
+                ))
+                from jsonb_array_elements(s.questions) item
+              ), '[]'::jsonb) as recall
+       from snacks s
+       join users u on u.id = s.owner_id
+       where u.email = $1 or s.owner_id = $2`,
+      [email, ownerId],
+    )
+    return rows
+  }
+  return withFile((data) => {
+    const ids = ownerIds(data, ownerId, email)
+    return data.snacks
+      .filter((snack) => ids.has(snack.owner_id))
+      .map((snack) => ({ id: snack.id, recall: recallFromQuestions(snack.questions) }))
+  }, false)
 }
 
 export async function upsertSnack(snack) {
