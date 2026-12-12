@@ -22,10 +22,12 @@ export function VocabularyQuiz({
   autoForwardSeconds = AUTO_FORWARD_DEFAULT_SECONDS,
   autoHear = false,
   mistakeLimit = MISTAKE_LIMIT,
+  onProgress,
 }: {
   questions: readonly QuizQuestion[]
   seconds: number
   onFinish: (answers: readonly AnswerRecord[], reason?: 'stop') => void
+  onProgress?: (answers: readonly AnswerRecord[]) => void
   tutor?: { apiKey: string } | null
   modelNotice?: string
   lang: string
@@ -116,6 +118,10 @@ export function VocabularyQuiz({
   useEffect(() => () => stopSpeaking(), [])
 
   useEffect(() => {
+    onProgress?.(session.answers)
+  }, [onProgress, session.answers])
+
+  useEffect(() => {
     if (answering || !question) return
     const onKey = (event: KeyboardEvent) => {
       if (isTypingTarget(event)) return
@@ -153,6 +159,17 @@ export function VocabularyQuiz({
 
   return (
     <Stack gap="5">
+      <div className="vocab-stop">
+        <button
+          type="button"
+          className="vocab-quick-btn"
+          disabled={session.answers.length === 0}
+          title={session.answers.length === 0 ? 'Answer one bite, then stop to review it' : 'Stop and review the bites you already answered'}
+          onClick={stopAndReview}
+        >
+          {session.answers.length === 0 ? 'Stop' : `Stop · ${session.answers.length}`}
+        </button>
+      </div>
       <QuizTimer
         active={answering}
         startedAtPerf={session.startedAtPerf}
@@ -165,14 +182,6 @@ export function VocabularyQuiz({
         mistakeLimit={mistakeLimit}
         onExpire={expire}
       />
-
-      {mistakeLimit == null && session.answers.length > 0 ? (
-        <div className="vocab-stop">
-          <Button size="sm" variant="quiet" onClick={stopAndReview}>
-            Stop and review · {session.answers.length}
-          </Button>
-        </div>
-      ) : null}
 
       <div className="vocab-target-box">
         <p className="ds-eyebrow" style={{ color: 'var(--melon)', fontWeight: 800 }}>Choose the English meaning</p>

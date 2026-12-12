@@ -508,10 +508,15 @@
   transition: all 0.15s ease;
 }
 
-.vocab-quick-btn:hover {
+.vocab-quick-btn:hover:not(:disabled) {
   background: var(--melon);
   color: #ffffff;
   transform: scale(1.02);
+}
+
+.vocab-quick-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .vocab-quick-btn.is-on {

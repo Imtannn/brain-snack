@@ -75,6 +75,7 @@ export function VocabularyPage({
   const [autoForwardSeconds, setAutoForwardSecondsState] = useState(readAutoForwardSeconds)
   const [autoHear, setAutoHearState] = useState(readAutoHear)
   const [threeChances, setThreeChancesState] = useState(readThreeChances)
+  const [doneAnswers, setDoneAnswers] = useState<readonly AnswerRecord[]>([])
   autoHearRef.current = autoHear
   function setAutoForward(on: boolean) {
     setAutoForwardState(on)
@@ -92,6 +93,26 @@ export function VocabularyPage({
   function setThreeChances(on: boolean) {
     setThreeChancesState(on)
     writeThreeChances(on)
+  }
+  function finishDrill(answers: readonly AnswerRecord[], reason?: 'stop') {
+    if (phase.kind !== 'quiz') return
+    const reviewed =
+      reason === 'stop'
+        ? phase.questions.filter((question) => answers.some((answer) => answer.questionId === question.id))
+        : phase.questions
+    if (answers.length > 0) completeSnack(user?.uid ?? 'local')
+    if (user) rememberAnswers(user.uid, reviewed, answers)
+    save.setSaveError('')
+    if (!save.saved) save.setSaveTitle(snackTitle(phase.rawText))
+    quiz.setPhase({
+      kind: 'done',
+      questions: reviewed,
+      answers: answers.slice(),
+      seconds: phase.seconds,
+      rawText: phase.rawText,
+      pro: phase.pro,
+      model: phase.model,
+    })
   }
   const banner =
     user && !geminiKey ? 'Add a Brainy key in Settings to unlock Smart Answers and the tutor.' : ''
@@ -210,6 +231,22 @@ export function VocabularyPage({
                     label="Auto hear. Each new bite speaks as it appears."
                   />
                 </div>
+                <button
+                  type="button"
+                  className="vocab-quick-btn"
+                  disabled={doneAnswers.length === 0}
+                  title={doneAnswers.length === 0 ? 'Answer one bite, then stop to review it' : 'Stop and review the bites you already answered'}
+                  onClick={() => {
+                    const done = doneAnswers.length
+                    if (done === 0) return
+                    const label = `${done} bite${done === 1 ? '' : 's'}`
+                    if (!window.confirm(`Stop and review ${label}?`)) return
+                    stopSpeaking()
+                    finishDrill(doneAnswers, 'stop')
+                  }}
+                >
+                  {doneAnswers.length === 0 ? 'Stop' : `Stop · ${doneAnswers.length}`}
+                </button>
                 <Button variant="quiet" onClick={() => quiz.setPhase({ kind: 'input' })}>
                   Edit bites
                 </Button>
@@ -227,25 +264,8 @@ export function VocabularyPage({
             mistakeLimit={threeChances ? MISTAKE_LIMIT : null}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}
-            onFinish={(answers, reason) => {
-              const reviewed =
-                reason === 'stop'
-                  ? phase.questions.filter((question) => answers.some((answer) => answer.questionId === question.id))
-                  : phase.questions
-              if (answers.length > 0) completeSnack(user?.uid ?? 'local')
-              if (user) rememberAnswers(user.uid, reviewed, answers)
-              save.setSaveError('')
-              if (!save.saved) save.setSaveTitle(snackTitle(phase.rawText))
-              quiz.setPhase({
-                kind: 'done',
-                questions: reviewed,
-                answers: answers.slice(),
-                seconds: phase.seconds,
-                rawText: phase.rawText,
-                pro: phase.pro,
-                model: phase.model,
-              })
-            }}
+            onProgress={setDoneAnswers}
+            onFinish={finishDrill}
           />
         </>
       ) : null}
