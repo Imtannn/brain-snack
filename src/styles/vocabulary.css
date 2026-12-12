@@ -665,6 +665,11 @@
   background: var(--melon);
 }
 
+.vocab-stop {
+  display: flex;
+  justify-content: center;
+}
+
 /* Target Word Question Box */
 .vocab-target-box {
   background: var(--bg-elevated);

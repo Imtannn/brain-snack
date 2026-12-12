@@ -198,7 +198,7 @@ export function VocabularyPage({
                     size="sm"
                     checked={threeChances}
                     onChange={setThreeChances}
-                    label="3 chances. On stops the drill after three misses. Off finishes the whole list, then you review every miss together."
+                    label="3 chances. On stops the drill after three misses. Off runs the whole list, and you can stop anytime to review what you have done."
                   />
                 </div>
                 <div className="vocab-auto">
@@ -227,14 +227,18 @@ export function VocabularyPage({
             mistakeLimit={threeChances ? MISTAKE_LIMIT : null}
             modelNotice={phase.pro && phase.model ? modelNotice() : ''}
             tutor={phase.pro && geminiKey ? { apiKey: geminiKey } : null}
-            onFinish={(answers) => {
+            onFinish={(answers, reason) => {
+              const reviewed =
+                reason === 'stop'
+                  ? phase.questions.filter((question) => answers.some((answer) => answer.questionId === question.id))
+                  : phase.questions
               if (answers.length > 0) completeSnack(user?.uid ?? 'local')
-              if (user) rememberAnswers(user.uid, phase.questions, answers)
+              if (user) rememberAnswers(user.uid, reviewed, answers)
               save.setSaveError('')
               if (!save.saved) save.setSaveTitle(snackTitle(phase.rawText))
               quiz.setPhase({
                 kind: 'done',
-                questions: phase.questions,
+                questions: reviewed,
                 answers: answers.slice(),
                 seconds: phase.seconds,
                 rawText: phase.rawText,

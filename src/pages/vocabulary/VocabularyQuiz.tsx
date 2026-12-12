@@ -25,7 +25,7 @@ export function VocabularyQuiz({
 }: {
   questions: readonly QuizQuestion[]
   seconds: number
-  onFinish: (answers: readonly AnswerRecord[]) => void
+  onFinish: (answers: readonly AnswerRecord[], reason?: 'stop') => void
   tutor?: { apiKey: string } | null
   modelNotice?: string
   lang: string
@@ -142,6 +142,15 @@ export function VocabularyQuiz({
     setSession((current) => selectChoice(current, choiceId, perfNow()))
   }
 
+  function stopAndReview() {
+    const done = session.answers.length
+    if (done === 0) return
+    const label = `${done} bite${done === 1 ? '' : 's'}`
+    if (!window.confirm(`Stop and review ${label}?`)) return
+    stopSpeaking()
+    onFinish(session.answers, 'stop')
+  }
+
   return (
     <Stack gap="5">
       <QuizTimer
@@ -156,6 +165,14 @@ export function VocabularyQuiz({
         mistakeLimit={mistakeLimit}
         onExpire={expire}
       />
+
+      {mistakeLimit == null && session.answers.length > 0 ? (
+        <div className="vocab-stop">
+          <Button size="sm" variant="quiet" onClick={stopAndReview}>
+            Stop and review · {session.answers.length}
+          </Button>
+        </div>
+      ) : null}
 
       <div className="vocab-target-box">
         <p className="ds-eyebrow" style={{ color: 'var(--melon)', fontWeight: 800 }}>Choose the English meaning</p>

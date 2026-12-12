@@ -162,8 +162,18 @@ describe('VocabularyQuiz', () => {
     }))
     render(<VocabularyQuiz questions={bank} seconds={30} lang="en-US" mistakeLimit={null} onFinish={onFinish} />)
     expect(screen.queryByRole('img', { name: /chances left/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Stop and review/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /nope/ }))
     expect(screen.getByRole('button', { name: 'Next question' })).toBeTruthy()
+    const stop = screen.getByRole('button', { name: 'Stop and review · 1' })
+    vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(stop)
+    expect(onFinish).not.toHaveBeenCalled()
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(stop)
+    expect(onFinish).toHaveBeenCalledOnce()
+    expect(onFinish.mock.calls[0]?.[0]).toHaveLength(1)
+    expect(onFinish.mock.calls[0]?.[1]).toBe('stop')
   })
 
   it('hears a bite in that bite’s language', () => {
