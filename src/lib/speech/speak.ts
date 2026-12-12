@@ -7,6 +7,7 @@ const VOICE_WAIT_MS = 2500
 
 export function sanitizeSpeechText(text: string): string {
   return text
+    .replace(/\/[^/\n]*\//g, ' ')
     .replace(/\*\*|[*_~`#>]+/g, ' ')
     .replace(/[/\\()[\]{}]+/g, ' ')
     .replace(/\s+/g, ' ')

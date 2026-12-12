@@ -1,6 +1,11 @@
 import { isSpeechLang, type SpeechLang } from '../speech/speechLang'
 import type { QuizChoice, QuizQuestion } from '../vocabulary/types'
 
+export type SnackRecall = {
+  prompt: string
+  correctLabel: string
+}
+
 export type SavedSnack = {
   id: string
   ownerId: string
@@ -9,9 +14,35 @@ export type SavedSnack = {
   seconds: number
   createdAt: number
   questions: QuizQuestion[]
+  /** How many bites are stored, even when the full quiz has not been downloaded. */
+  questionCount?: number
+  /** Prompt and meaning only, so Due can count without downloading every choice. */
+  recall?: SnackRecall[]
   model: string | null
   smartAnswers: boolean
   speechLang?: SpeechLang
+}
+
+export function questionTotal(snack: SavedSnack): number {
+  if (snack.questions.length > 0) return snack.questions.length
+  return snack.questionCount ?? snack.recall?.length ?? 0
+}
+
+/** Full bites when they are already here. Otherwise a light stand-in so Due can match words. */
+export function snackWithRecall(snack: SavedSnack): SavedSnack {
+  if (snack.questions.length > 0 || !snack.recall?.length) return snack
+  return {
+    ...snack,
+    questions: snack.recall.map((card, index) => ({
+      id: `${snack.id}:recall:${index}`,
+      noteId: snack.id,
+      promptLabel: 'Word',
+      prompt: card.prompt,
+      correctLabel: card.correctLabel,
+      choices: [{ id: `${snack.id}:recall:${index}:c`, label: card.correctLabel, correct: true }],
+      explanation: { summary: `${card.prompt} means ${card.correctLabel}.`, usage: '', contrasts: [] },
+    })),
+  }
 }
 
 export function snackTitle(rawText: string): string {
@@ -37,9 +68,40 @@ export function toSavedSnack(id: string, data: unknown): SavedSnack | null {
   const smartAnswers = record.smartAnswers === true
   const speechLang =
     typeof record.speechLang === 'string' && isSpeechLang(record.speechLang) ? record.speechLang : undefined
+  const recall = recallFrom(record.recall)
+  const questionCount =
+    typeof record.questionCount === 'number' && Number.isFinite(record.questionCount)
+      ? Math.max(0, Math.round(record.questionCount))
+      : questions.length || recall.length
   if (!title || !ownerId) return null
-  if (questions.length === 0 && rawText.trim().length === 0) return null
-  return { id, ownerId, title, rawText, seconds, createdAt, questions, model, smartAnswers, speechLang }
+  if (questions.length === 0 && rawText.trim().length === 0 && questionCount === 0) return null
+  return {
+    id,
+    ownerId,
+    title,
+    rawText,
+    seconds,
+    createdAt,
+    questions,
+    questionCount,
+    recall,
+    model,
+    smartAnswers,
+    speechLang,
+  }
+}
+
+function recallFrom(value: unknown): SnackRecall[] {
+  if (!Array.isArray(value)) return []
+  const cards: SnackRecall[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const card = item as { prompt?: unknown; correctLabel?: unknown }
+    if (typeof card.prompt !== 'string' || typeof card.correctLabel !== 'string') continue
+    if (!card.prompt.trim() || !card.correctLabel.trim()) continue
+    cards.push({ prompt: card.prompt, correctLabel: card.correctLabel })
+  }
+  return cards
 }
 
 function questionsFrom(value: unknown): QuizQuestion[] {

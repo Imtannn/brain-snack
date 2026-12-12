@@ -18,6 +18,8 @@ describe('speech voices', () => {
   it('strips markdown and punctuation before speaking', () => {
     expect(sanitizeSpeechText('**Entschuldigung** (excuse / me)')).toBe('Entschuldigung excuse me')
     expect(sanitizeSpeechText("l'éclair")).toBe("l'éclair")
+    expect(sanitizeSpeechText('来られる /こられる/')).toBe('来られる')
+    expect(sanitizeSpeechText('hello /həˈloʊ/ there /ðeə/')).toBe('hello there')
   })
 
   it('ranks Google, premium, and cloud voices above the first local voice', () => {

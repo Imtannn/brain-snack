@@ -2,8 +2,10 @@ import { uid } from '../core/uid'
 import {
   apiDeletePack,
   apiDeleteSnack,
+  apiGetSnack,
   apiListPacks,
   apiListSnacks,
+  apiPatchSnack,
   apiPutPack,
   apiPutSnack,
   vaultToken,
@@ -15,6 +17,10 @@ import type { SnackDraft } from './types'
 
 const storageKey = (userId: string) => `brain-snack.snacks.${userId}`
 const packStorageKey = (userId: string) => `brain-snack.packs.${userId}`
+
+export function readCachedSnacks(userId: string): SavedSnack[] {
+  return readAllLocal(userId)
+}
 
 function readAllLocal(userId: string): SavedSnack[] {
   try {
@@ -70,7 +76,8 @@ export async function saveSnack(userId: string, draft: SnackDraft): Promise<stri
   })
   if (!snack) throw new Error('Could not save that snack.')
   await upsertCloud(snack)
-  cacheLocal(userId, [snack, ...readAllLocal(userId).filter((item) => item.id !== id)])
+  const stored = cloudSession() ? stripSnack(snack) : snack
+  cacheLocal(userId, [stored, ...readAllLocal(userId).filter((item) => item.id !== id)])
   return id
 }
 
@@ -79,6 +86,21 @@ export async function updateSnack(
   id: string,
   patch: Partial<Pick<SavedSnack, 'questions' | 'model' | 'smartAnswers' | 'rawText' | 'seconds' | 'title' | 'speechLang'>>,
 ): Promise<void> {
+  if (cloudSession() && patch.questions === undefined) {
+    const body: Record<string, unknown> = {}
+    if (patch.title !== undefined) body.title = patch.title
+    if (patch.rawText !== undefined) body.rawText = patch.rawText
+    if (patch.seconds !== undefined) body.seconds = patch.seconds
+    if (patch.model !== undefined) body.model = patch.model
+    if (patch.smartAnswers !== undefined) body.smartAnswers = patch.smartAnswers
+    if (patch.speechLang !== undefined) body.speechLang = patch.speechLang
+    await apiPatchSnack(id, body)
+    cacheLocal(
+      userId,
+      readAllLocal(userId).map((snack) => (snack.id === id ? { ...snack, ...patch } : snack)),
+    )
+    return
+  }
   const listed = await listSnacks(userId)
   const current = listed.find((snack) => snack.id === id)
   if (!current) return
@@ -87,28 +109,63 @@ export async function updateSnack(
   await upsertCloud(next)
   cacheLocal(
     userId,
-    listed.map((snack) => (snack.id === id ? next : snack)),
+    listed.map((snack) => {
+      const chosen = snack.id === id ? next : snack
+      return cloudSession() ? stripSnack(chosen) : chosen
+    }),
   )
 }
 
 export async function listSnacks(userId: string): Promise<SavedSnack[]> {
   if (cloudSession()) {
+    const previous = new Map(readAllLocal(userId).map((snack) => [snack.id, snack]))
     const rows = await apiListSnacks()
     const snacks: SavedSnack[] = []
     for (const row of rows) {
-      const snack = toSavedSnack(row.id, row)
-      if (snack) snacks.push(snack)
+      const summary = toSavedSnack(row.id, row)
+      if (!summary) continue
+      const cached = previous.get(row.id)
+      snacks.push(
+        cached && cached.questions.length > 0
+          ? { ...summary, questions: cached.questions, rawText: cached.rawText || summary.rawText }
+          : summary,
+      )
     }
-    cacheLocal(userId, snacks)
+    cacheLocal(userId, snacks.map(stripSnack))
     return snacks
   }
   return readAllLocal(userId).sort((a, b) => b.createdAt - a.createdAt)
+}
+
+export async function ensureSnack(userId: string, snack: SavedSnack): Promise<SavedSnack> {
+  if (snack.questions.length > 0 || !cloudSession()) return snack
+  const row = await apiGetSnack(snack.id)
+  const full = toSavedSnack(row.id, { ...row, ownerId: row.ownerId || userId })
+  if (!full || full.questions.length === 0) throw new Error('Could not open that snack.')
+  return full
+}
+
+function stripSnack(snack: SavedSnack): SavedSnack {
+  if (snack.questions.length === 0) return snack
+  return {
+    ...snack,
+    rawText: '',
+    questions: [],
+    questionCount: snack.questions.length,
+    recall: snack.recall?.length
+      ? snack.recall
+      : snack.questions.map((question) => ({ prompt: question.prompt, correctLabel: question.correctLabel })),
+  }
 }
 
 export async function deleteSnack(userId: string, id: string): Promise<void> {
   if (cloudSession()) await apiDeleteSnack(id)
   cacheLocal(userId, readAllLocal(userId).filter((snack) => snack.id !== id))
   cacheLocalPacks(userId, dropSnackFromPacks(readAllLocalPacks(userId), id))
+}
+
+export function readCachedPacks(userId: string): SavedPack[] {
+  return readAllLocalPacks(userId)
 }
 
 function readAllLocalPacks(userId: string): SavedPack[] {

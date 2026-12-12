@@ -14,8 +14,10 @@ import {
   deletePack,
   deleteSnack,
   getSettings,
+  getSnack,
   listPacks,
   listSnacks,
+  patchSnack,
   putSettings,
   upsertPack,
   upsertSnack,
@@ -120,7 +122,15 @@ app.post('/api/auth/logout', async (c) => {
 app.get('/api/snacks', async (c) => {
   const user = await userFromRequest(c)
   if (!user) return jsonError(c, 401, 'Log in to open your Snack Vault.')
-  return c.json({ snacks: (await listSnacks(user)).map(mapSnack) })
+  return c.json({ snacks: (await listSnacks(user)).map(mapSnackSummary) })
+})
+
+app.get('/api/snacks/:id', async (c) => {
+  const user = await userFromRequest(c)
+  if (!user) return jsonError(c, 401, 'Log in to open your Snack Vault.')
+  const row = await getSnack(user, c.req.param('id'))
+  if (!row) return jsonError(c, 404, 'That snack is gone.')
+  return c.json({ snack: mapSnack(row) })
 })
 
 app.put('/api/snacks/:id', async (c) => {
@@ -128,6 +138,19 @@ app.put('/api/snacks/:id', async (c) => {
   if (!user) return jsonError(c, 401, 'Log in to save a snack.')
   const id = c.req.param('id')
   const body = await c.req.json().catch(() => ({}))
+  if (!Array.isArray(body.questions)) {
+    const title = String(body.title || '').trim()
+    if (body.title !== undefined && !title) return jsonError(c, 400, 'Could not save that snack.')
+    await patchSnack(user.id, id, {
+      ...(body.title !== undefined ? { title } : {}),
+      ...(body.seconds !== undefined ? { seconds: Number(body.seconds) || 15 } : {}),
+      ...(body.rawText !== undefined ? { raw_text: String(body.rawText || '') } : {}),
+      ...(body.speechLang !== undefined ? { speech_lang: parseSpeechLang(body.speechLang) } : {}),
+      ...(body.model !== undefined ? { model: typeof body.model === 'string' ? body.model : null } : {}),
+      ...(body.smartAnswers !== undefined ? { smart_answers: body.smartAnswers === true } : {}),
+    })
+    return c.json({ ok: true })
+  }
   const snack = parseSnack(id, user.id, body)
   if (!snack) return jsonError(c, 400, 'Could not save that snack.')
   await upsertSnack({
@@ -204,6 +227,29 @@ app.put('/api/settings', async (c) => {
   })
   return c.json({ ok: true })
 })
+
+function mapSnackSummary(row) {
+  const recall = Array.isArray(row.recall) ? row.recall : []
+  return {
+    id: row.id,
+    ownerId: row.owner_id,
+    title: row.title,
+    rawText: '',
+    seconds: row.seconds,
+    createdAt: Number(row.created_at),
+    questions: [],
+    questionCount: Number(row.question_count) || recall.length || 0,
+    recall: recall
+      .map((item) => ({
+        prompt: typeof item?.prompt === 'string' ? item.prompt : '',
+        correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
+      }))
+      .filter((item) => item.prompt && item.correctLabel),
+    model: row.model,
+    smartAnswers: row.smart_answers === true,
+    speechLang: row.speech_lang || undefined,
+  }
+}
 
 function mapSnack(row) {
   return {

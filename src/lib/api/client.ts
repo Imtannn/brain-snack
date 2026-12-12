@@ -110,10 +110,22 @@ export async function apiListSnacks() {
   return data.snacks
 }
 
+export async function apiGetSnack(id: string): Promise<CloudSnack> {
+  const data = await api<{ snack: CloudSnack }>(`/api/snacks/${encodeURIComponent(id)}`)
+  return data.snack
+}
+
 export async function apiPutSnack(snack: CloudSnack): Promise<void> {
   await api(`/api/snacks/${encodeURIComponent(snack.id)}`, {
     method: 'PUT',
     body: JSON.stringify(snack),
+  })
+}
+
+export async function apiPatchSnack(id: string, patch: Record<string, unknown>): Promise<void> {
+  await api(`/api/snacks/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    body: JSON.stringify(patch),
   })
 }
 
@@ -153,6 +165,8 @@ export type CloudSnack = {
   seconds: number
   createdAt: number
   questions: unknown
+  questionCount?: number
+  recall?: { prompt: string; correctLabel: string }[]
   model: string | null
   smartAnswers: boolean
   speechLang?: string

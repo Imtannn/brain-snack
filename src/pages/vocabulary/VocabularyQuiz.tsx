@@ -160,7 +160,7 @@ export function VocabularyQuiz({
       <div className="vocab-target-box">
         <p className="ds-eyebrow" style={{ color: 'var(--melon)', fontWeight: 800 }}>Choose the English meaning</p>
         <div className="vocab-prompt-row">
-          <h2 className={question.prompt.length > 80 ? 'vocab-prompt is-long' : 'vocab-prompt'}>{question.prompt}</h2>
+          <h2 className={question.prompt.length > 24 ? 'vocab-prompt is-long' : 'vocab-prompt'}>{question.prompt}</h2>
           <HearButton text={question.prompt} lang={question.speechLang || lang} />
         </div>
       </div>

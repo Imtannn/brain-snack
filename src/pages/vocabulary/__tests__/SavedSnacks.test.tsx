@@ -20,6 +20,9 @@ vi.mock('../../../lib/snacks/store', () => ({
   deleteSnack: (...args: unknown[]) => deleteSnack(...args),
   updateSnack: (...args: unknown[]) => updateSnack(...args),
   snackErrorMessage: (error: unknown) => (error instanceof Error ? error.message : 'error'),
+  readCachedSnacks: () => [],
+  readCachedPacks: () => [],
+  ensureSnack: async (_userId: string, snack: unknown) => snack,
 }))
 
 function snack(id: string, title: string) {

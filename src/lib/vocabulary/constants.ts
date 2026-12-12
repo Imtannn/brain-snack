@@ -12,7 +12,7 @@ export const MISTAKE_LIMIT = 3
 export const CHOICE_KEYS = ['A', 'B', 'C', 'D'] as const
 
 export const PASTE_HINT =
-  'Paste a vocabulary list, messy notes, or a short topic like “French café words”. With Smart Answers off, use word: meaning pairs (or two-line pairs).'
+  'Paste a vocabulary list, messy notes, or a short topic like “French café words”. With Smart Answers off, use word: meaning pairs (or two-line pairs). A reading inside /slashes/ stays on screen, and the voice skips it.'
 
 export const PASTE_PLACEHOLDER = `bonjour: hello
 

@@ -9,7 +9,7 @@ import {
   unfiledSnacks,
   type SavedPack,
 } from '../../lib/snacks/packRecord'
-import type { SavedSnack } from '../../lib/snacks/snackRecord'
+import { questionTotal, snackWithRecall, type SavedSnack } from '../../lib/snacks/snackRecord'
 import { SPEECH_LANGS, type SpeechLang } from '../../lib/speech/speechLang'
 import { MAX_SECONDS, MIN_SECONDS } from '../../lib/vocabulary/constants'
 import { countDue, readMemory, snackFromDue } from '../../lib/vocabulary/memory'
@@ -17,8 +17,11 @@ import { clampQuizSeconds } from '../../lib/vocabulary/quiz'
 import {
   deletePack,
   deleteSnack,
+  ensureSnack,
   listPacks,
   listSnacks,
+  readCachedPacks,
+  readCachedSnacks,
   savePack,
   snackErrorMessage,
   updatePack,
@@ -32,10 +35,12 @@ export function SavedSnacks({
   uid: string
   onRestudy: (snack: SavedSnack) => void
 }) {
-  const [snacks, setSnacks] = useState<SavedSnack[]>([])
-  const [packs, setPacks] = useState<SavedPack[]>([])
+  const [snacks, setSnacks] = useState<SavedSnack[]>(() => readCachedSnacks(uid))
+  const [packs, setPacks] = useState<SavedPack[]>(() => readCachedPacks(uid))
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(
+    () => readCachedSnacks(uid).length === 0 && readCachedPacks(uid).length === 0,
+  )
   const [editing, setEditing] = useState<{ kind: 'snack' | 'pack'; id: string } | null>(null)
   const [draftTitle, setDraftTitle] = useState('')
   const [savingId, setSavingId] = useState<string | null>(null)
@@ -49,7 +54,10 @@ export function SavedSnacks({
   const [packSecondsText, setPackSecondsText] = useState<Record<string, string>>(readPackSeconds)
   const [picking, setPicking] = useState(false)
   const [picked, setPicked] = useState<string[]>([])
-  const [dueCount, setDueCount] = useState(0)
+  const [dueCount, setDueCount] = useState(() =>
+    countDue(readCachedSnacks(uid).map(snackWithRecall), readMemory(uid), Date.now()),
+  )
+  const [opening, setOpening] = useState(false)
   const editingRef = useRef(editing)
   const editorRef = useRef(editor)
   editingRef.current = editing
@@ -66,17 +74,17 @@ export function SavedSnacks({
         if (!active) return
         setSnacks(nextSnacks)
         setPacks(nextPacks)
-        setDueCount(countDue(nextSnacks, readMemory(uid), Date.now()))
+        setDueCount(countDue(nextSnacks.map(snackWithRecall), readMemory(uid), Date.now()))
         setError('')
       } catch (err: unknown) {
         if (!active) return
-        setError(snackErrorMessage(err))
+        if (showLoading) setError(snackErrorMessage(err))
       } finally {
         if (active && showLoading) setLoading(false)
       }
     }
 
-    void load(true)
+    void load(readCachedSnacks(uid).length === 0)
     const refresh = () => {
       if (document.visibilityState === 'visible' && !editingRef.current && !editorRef.current) void load(false)
     }
@@ -179,19 +187,36 @@ export function SavedSnacks({
     })
   }
 
-  function crunchPicked() {
+  async function hydrate(list: readonly SavedSnack[]): Promise<SavedSnack[]> {
+    const full = await Promise.all(list.map((snack) => ensureSnack(uid, snack)))
+    setSnacks((current) => {
+      const byId = new Map(full.map((snack) => [snack.id, snack]))
+      return current.map((snack) => byId.get(snack.id) ?? snack)
+    })
+    return full
+  }
+
+  async function crunchPicked() {
     const byId = new Map(snacks.map((snack) => [snack.id, snack]))
     const chosen = picked.flatMap((id) => {
       const snack = byId.get(id)
       return snack ? [snack] : []
     })
-    const play = snackFromSelection(chosen)
-    if (!play) {
-      setError('Pick a snack that already has questions.')
-      return
+    setOpening(true)
+    try {
+      const full = await hydrate(chosen)
+      const play = snackFromSelection(full)
+      if (!play) {
+        setError('Pick a snack that already has questions.')
+        return
+      }
+      setError('')
+      onRestudy(play)
+    } catch (err) {
+      setError(snackErrorMessage(err))
+    } finally {
+      setOpening(false)
     }
-    setError('')
-    onRestudy(play)
   }
 
   async function deletePicked() {
@@ -210,22 +235,45 @@ export function SavedSnacks({
     }
   }
 
-  function crunchDue() {
-    const play = snackFromDue(uid, snacks)
-    if (!play) {
-      setError('Nothing is about to slip. Finish a list and those words come back when you are close to forgetting them.')
-      return
+  async function crunchDue() {
+    setOpening(true)
+    try {
+      const preview = snackFromDue(uid, snacks.map(snackWithRecall))
+      if (!preview) {
+        setError('Nothing is about to slip. Finish a list and those words come back when you are close to forgetting them.')
+        return
+      }
+      const ids = new Set(preview.questions.map((question) => question.mixKey).filter((id): id is string => Boolean(id)))
+      const full = await hydrate(snacks.filter((snack) => ids.has(snack.id)))
+      const play = snackFromDue(uid, full)
+      if (!play) {
+        setError('Nothing is about to slip. Finish a list and those words come back when you are close to forgetting them.')
+        return
+      }
+      setError('')
+      onRestudy(play)
+    } catch (err) {
+      setError(snackErrorMessage(err))
+    } finally {
+      setOpening(false)
     }
-    setError('')
-    onRestudy(play)
   }
 
-  function playSnack(snack: SavedSnack) {
-    const next = { kind: 'snack' as const, id: snack.id }
-    setLastCrunch(next)
-    writeLastCrunch(next)
-    setError('')
-    onRestudy(snack)
+  async function playSnack(snack: SavedSnack) {
+    setOpening(true)
+    try {
+      const full = await ensureSnack(uid, snack)
+      setSnacks((current) => current.map((item) => (item.id === full.id ? full : item)))
+      const next = { kind: 'snack' as const, id: snack.id }
+      setLastCrunch(next)
+      writeLastCrunch(next)
+      setError('')
+      onRestudy(full)
+    } catch (err) {
+      setError(snackErrorMessage(err))
+    } finally {
+      setOpening(false)
+    }
   }
 
   function setPackTime(id: string, value: string) {
@@ -236,23 +284,31 @@ export function SavedSnacks({
     })
   }
 
-  function crunchPack(pack: SavedPack) {
+  async function crunchPack(pack: SavedPack) {
     const members = packMembers(pack, snacks)
-    const typed = packSecondsText[pack.id]?.trim() ?? ''
-    const parsed = Number(typed)
-    const seconds =
-      typed === '' || !Number.isFinite(parsed) ? secondsForPack(members) : clampQuizSeconds(parsed)
-    setPackTime(pack.id, String(seconds))
-    const play = snackFromPack(pack, snacks, seconds)
-    if (!play) {
-      setError('Add a snack with questions before crunching this pack.')
-      return
+    setOpening(true)
+    try {
+      const full = await hydrate(members)
+      const typed = packSecondsText[pack.id]?.trim() ?? ''
+      const parsed = Number(typed)
+      const seconds =
+        typed === '' || !Number.isFinite(parsed) ? secondsForPack(full) : clampQuizSeconds(parsed)
+      setPackTime(pack.id, String(seconds))
+      const play = snackFromPack(pack, full, seconds)
+      if (!play) {
+        setError('Add a snack with questions before crunching this pack.')
+        return
+      }
+      const next = { kind: 'pack' as const, id: pack.id }
+      setLastCrunch(next)
+      writeLastCrunch(next)
+      setError('')
+      onRestudy(play)
+    } catch (err) {
+      setError(snackErrorMessage(err))
+    } finally {
+      setOpening(false)
     }
-    const next = { kind: 'pack' as const, id: pack.id }
-    setLastCrunch(next)
-    writeLastCrunch(next)
-    setError('')
-    onRestudy(play)
   }
 
   async function commitEditor() {
@@ -371,6 +427,7 @@ export function SavedSnacks({
         </div>
       ) : null}
       {loading ? <p className="ds-subtitle">Loading your snacks…</p> : null}
+      {opening ? <p className="ds-subtitle">Opening that snack…</p> : null}
       {error ? (
         <p className="vocab-auth-error" role="alert">
           {error}
@@ -1079,7 +1136,8 @@ function resolveContinue(
 }
 
 function snackMeta(snack: SavedSnack): string {
-  const count = snack.questions.length === 0 ? 'Saved list' : `${snack.questions.length} questions`
+  const total = questionTotal(snack)
+  const count = total === 0 ? 'Saved list' : `${total} questions`
   if (!snack.createdAt) return count
   const date = new Date(snack.createdAt).toLocaleDateString(undefined, {
     month: 'short',
@@ -1091,7 +1149,7 @@ function snackMeta(snack: SavedSnack): string {
 
 function packMeta(members: readonly SavedSnack[]): string {
   const snacks = `${members.length} snack${members.length === 1 ? '' : 's'}`
-  const questions = members.reduce((total, snack) => total + snack.questions.length, 0)
+  const questions = members.reduce((total, snack) => total + questionTotal(snack), 0)
   if (questions === 0) return snacks
   return `${snacks} · ${questions} questions`
 }

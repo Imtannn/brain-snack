@@ -168,12 +168,28 @@ export async function deleteSession(hash) {
   })
 }
 
+function ownerIds(data, ownerId, email) {
+  const ids = new Set(
+    data.users.filter((item) => item.id === ownerId || item.email === email).map((item) => item.id),
+  )
+  ids.add(ownerId)
+  return ids
+}
+
 export async function listSnacks(user) {
   const ownerId = user.id
   const email = user.email
   if (usePostgres()) {
     const { rows } = await getPool().query(
-      `select s.id, s.owner_id, s.title, s.raw_text, s.seconds, s.created_at, s.questions, s.model, s.smart_answers, s.speech_lang
+      `select s.id, s.owner_id, s.title, s.seconds, s.created_at, s.model, s.smart_answers, s.speech_lang,
+              coalesce(jsonb_array_length(s.questions), 0)::int as question_count,
+              coalesce((
+                select jsonb_agg(jsonb_build_object(
+                  'prompt', item->>'prompt',
+                  'correctLabel', item->>'correctLabel'
+                ))
+                from jsonb_array_elements(s.questions) item
+              ), '[]'::jsonb) as recall
        from snacks s
        join users u on u.id = s.owner_id
        where u.email = $1 or s.owner_id = $2
@@ -183,14 +199,86 @@ export async function listSnacks(user) {
     return rows
   }
   return withFile((data) => {
-    const ids = new Set(
-      data.users.filter((item) => item.id === ownerId || item.email === email).map((item) => item.id),
-    )
-    ids.add(ownerId)
+    const ids = ownerIds(data, ownerId, email)
     return data.snacks
       .filter((snack) => ids.has(snack.owner_id))
       .sort((a, b) => Number(b.created_at) - Number(a.created_at))
+      .map(summarizeStoredSnack)
   }, false)
+}
+
+export async function getSnack(user, id) {
+  const ownerId = user.id
+  const email = user.email
+  if (usePostgres()) {
+    const { rows } = await getPool().query(
+      `select s.id, s.owner_id, s.title, s.raw_text, s.seconds, s.created_at, s.questions, s.model, s.smart_answers, s.speech_lang
+       from snacks s
+       join users u on u.id = s.owner_id
+       where s.id = $1 and (u.email = $2 or s.owner_id = $3)`,
+      [id, email, ownerId],
+    )
+    return rows[0] || null
+  }
+  return withFile((data) => {
+    const ids = ownerIds(data, ownerId, email)
+    return data.snacks.find((snack) => snack.id === id && ids.has(snack.owner_id)) || null
+  }, false)
+}
+
+export async function patchSnack(ownerId, id, fields) {
+  if (usePostgres()) {
+    const sets = []
+    const values = []
+    const add = (column, value) => {
+      values.push(value)
+      sets.push(`${column} = $${values.length}`)
+    }
+    if (typeof fields.title === 'string') add('title', fields.title)
+    if (typeof fields.seconds === 'number') add('seconds', fields.seconds)
+    if (typeof fields.raw_text === 'string') add('raw_text', fields.raw_text)
+    if (typeof fields.speech_lang === 'string') add('speech_lang', fields.speech_lang)
+    if (Object.prototype.hasOwnProperty.call(fields, 'model')) add('model', fields.model)
+    if (typeof fields.smart_answers === 'boolean') add('smart_answers', fields.smart_answers)
+    if (sets.length === 0) return
+    values.push(id, ownerId)
+    await getPool().query(
+      `update snacks set ${sets.join(', ')} where id = $${values.length - 1} and owner_id = $${values.length}`,
+      values,
+    )
+    return
+  }
+  await withFile((data) => {
+    const snack = data.snacks.find((item) => item.id === id && item.owner_id === ownerId)
+    if (!snack) return
+    if (typeof fields.title === 'string') snack.title = fields.title
+    if (typeof fields.seconds === 'number') snack.seconds = fields.seconds
+    if (typeof fields.raw_text === 'string') snack.raw_text = fields.raw_text
+    if (typeof fields.speech_lang === 'string') snack.speech_lang = fields.speech_lang
+    if (Object.prototype.hasOwnProperty.call(fields, 'model')) snack.model = fields.model
+    if (typeof fields.smart_answers === 'boolean') snack.smart_answers = fields.smart_answers
+  })
+}
+
+function summarizeStoredSnack(snack) {
+  const questions = Array.isArray(snack.questions) ? snack.questions : []
+  return {
+    id: snack.id,
+    owner_id: snack.owner_id,
+    title: snack.title,
+    seconds: snack.seconds,
+    created_at: snack.created_at,
+    model: snack.model,
+    smart_answers: snack.smart_answers,
+    speech_lang: snack.speech_lang,
+    question_count: questions.length,
+    recall: questions
+      .map((item) => ({
+        prompt: typeof item?.prompt === 'string' ? item.prompt : '',
+        correctLabel: typeof item?.correctLabel === 'string' ? item.correctLabel : '',
+      }))
+      .filter((item) => item.prompt && item.correctLabel),
+  }
 }
 
 export async function upsertSnack(snack) {
